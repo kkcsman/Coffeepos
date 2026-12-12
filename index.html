@@ -724,6 +724,10 @@
       overflow-x: auto;
     }
   </style>
+  <meta name="theme-color" content="#3b2a22" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
 </head>
 <body>
   <header>
@@ -2218,6 +2222,16 @@
       renderCart();
       renderInventoryTable();
       renderReports();
+    }
+
+    // 註冊 Service Worker 以支援斷網重整與離線開啟
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker
+          .register("./sw.js")
+          .then((reg) => console.log("SW registered:", reg.scope))
+          .catch((err) => console.warn("SW registration failed:", err));
+      });
     }
 
     loadLocalState();
