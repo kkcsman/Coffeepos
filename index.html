@@ -777,6 +777,10 @@
               <span>單品折扣／贈送已省</span>
               <strong id="itemPromoSavedText">-$0</strong>
             </div>
+            <div class="row-between" id="orderDiscountRow" style="display:none;color:var(--accent);">
+              <span>整單折扣折讓</span>
+              <strong id="orderDiscountSavedText">-$0</strong>
+            </div>
             <div class="row-between">
               <span>小計金額</span>
               <strong id="subtotalText">$0</strong>
@@ -1607,6 +1611,16 @@
         promoRow.style.display = "none";
       }
 
+      const orderDiscRow = document.getElementById("orderDiscountRow");
+      if (orderDiscRow) {
+        const { orderRateDiscountAmount } = calculateTotals();
+        if (orderRateDiscountAmount > 0) {
+          orderDiscRow.style.display = "flex";
+          document.getElementById("orderDiscountSavedText").textContent = `-$${orderRateDiscountAmount}`;
+        } else {
+          orderDiscRow.style.display = "none";
+        }
+      }
       document.getElementById("subtotalText").textContent = `$${subtotal}`;
       document.getElementById("grandTotalText").textContent = `$${grandTotal}`;
 
