@@ -1,176 +1,646 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>丸義咖啡 WANTIT COFFEE · 雲端離線 POS 收銀系統</title>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
   <!-- Firebase App & Realtime Database Compat SDK (v10.12.2) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
   <script>
-<!-- ... existing code ... -->
-      <!-- 狀態燈號與快速備份操作 -->
-      <div class="flex items-center gap-2 sm:gap-3 order-2 lg:order-3">
-        <!-- 雲端跨機同步狀態按鈕 (點擊開啟連線設定面板) -->
-        <button onclick="openCloudModal()" id="cloud-status-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 hover:brightness-110 transition cursor-pointer" title="點擊檢視或切換雲端資料庫連線設定">
-          <span id="cloud-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="cloud-text">☁️ 雲端連線中...</span>
-          <span id="pending-queue-badge" class="hidden px-1.5 py-0.2 rounded-full bg-amberwarm-500 text-white font-bold text-[10px]">0 待同步</span>
-        </button>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+          },
+          colors: {
+            paper: {
+              50: '#FCFBF9',
+              100: '#F8F6F1',
+              200: '#EFECE4',
+              300: '#E2DDD0',
+              400: '#CFC7B4',
+            },
+            coffee: {
+              600: '#5C4940',
+              700: '#453630',
+              800: '#2C221E',
+              900: '#1D1613',
+            },
+            ambercaramel: {
+              400: '#D49253',
+              500: '#B87333',
+              600: '#9A5E26',
+              700: '#7D4B1D',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8F6F1;
+      color: #2C221E;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* 自訂捲軸美化 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F8F6F1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CFC7B4;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #B87333;
+    }
+    .tab-btn-active {
+      background-color: #B87333;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(184, 115, 51, 0.28);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-ambercaramel-500 selection:text-white">
 
-        <!-- 備份 / 還原按鈕 -->
-        <button onclick="openBackupModal()" class="px-3 py-1.5 rounded-xl bg-roast-700 hover:bg-roast-600 text-cream-100 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 border border-roast-600 active:scale-95">
-          <i class="fa-solid fa-cloud-arrow-down text-amberwarm-400"></i>
-          <span class="hidden sm:inline">備份 / 匯出</span>
+  <!-- ==================== 頂部導覽列 ==================== -->
+  <header class="bg-coffee-800 text-paper-100 sticky top-0 z-40 shadow-lg border-b border-coffee-700">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- 品牌識別 -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-ambercaramel-500 flex items-center justify-center text-white shadow-md shrink-0">
+          <i class="fa-solid fa-mug-hot text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-wide text-white">丸義咖啡 WANTIT COFFEE</h1>
+            <span class="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-coffee-700 text-ambercaramel-400 border border-coffee-600">ROAST &amp; BREW</span>
+          </div>
+          <p class="text-[11px] text-paper-300">雲端跨機即時同步 · 離線收銀 POS 系統</p>
+        </div>
+      </div>
+
+      <!-- 三大功能分頁切換 -->
+      <nav class="flex items-center bg-coffee-900/70 p-1 rounded-2xl border border-coffee-700 order-3 lg:order-2 w-full lg:w-auto justify-between lg:justify-center">
+        <button onclick="switchTab('pos')" id="nav-pos" class="tab-btn-active flex-1 lg:flex-initial px-3 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-cash-register"></i>
+          <span>前台收銀結帳</span>
+        </button>
+        <button onclick="switchTab('inventory')" id="nav-inventory" class="flex-1 lg:flex-initial px-3 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-paper-300 hover:text-white transition flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-boxes-stacked"></i>
+          <span>商品與庫存管理</span>
+        </button>
+        <button onclick="switchTab('reports')" id="nav-reports" class="flex-1 lg:flex-initial px-3 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-paper-300 hover:text-white transition flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-chart-pie"></i>
+          <span>營收與排行報表</span>
+        </button>
+      </nav>
+
+      <!-- 右上角即時雲端同步狀態膠囊燈號 -->
+      <div class="flex items-center gap-2 order-2 lg:order-3">
+        <button onclick="openCloudModal()" id="cloud-status-btn" class="flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 hover:brightness-110 transition cursor-pointer shadow-xs" title="點擊查看連線詳情、強制同步或備份">
+          <span id="cloud-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="cloud-text">🟢 連線初始化中...</span>
+          <span id="pending-queue-badge" class="hidden px-1.5 py-0.5 rounded-full bg-ambercaramel-500 text-white font-bold text-[10px]">0</span>
         </button>
       </div>
     </div>
   </header>
-<!-- ... existing code ... -->
+
+  <!-- ==================== 主內容工作區 ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
+
+    <!-- ================================================================= -->
+    <!-- 分頁一：前台收銀結帳 (POS)                                          -->
+    <!-- ================================================================= -->
+    <section id="tab-pos" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      
+      <!-- 左側：商品點選區 (7欄) -->
+      <div class="lg:col-span-7 space-y-4">
+        <!-- 分類篩選與關鍵字搜尋列 -->
+        <div class="bg-paper-50 p-4 rounded-2xl border border-paper-300 shadow-xs space-y-3">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-coffee-600 text-sm"></i>
+            <input type="text" id="pos-search-input" oninput="renderPosProducts()" placeholder="搜尋商品名稱（例如：茉荔、露西藝伎、濾掛、腰果...）"
+              class="w-full pl-10 pr-9 py-2.5 bg-paper-100 border border-paper-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ambercaramel-500 focus:bg-white transition" />
+            <button onclick="clearPosSearch()" id="pos-search-clear" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-coffee-600 hover:text-coffee-900">
+              <i class="fa-solid fa-circle-xmark"></i>
+            </button>
+          </div>
+          <!-- 動態分類按鈕 -->
+          <div id="pos-category-filters" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- 商品卡片網格 -->
+        <div id="pos-products-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- 右側：購物車與結帳區 (5欄) -->
+      <div class="lg:col-span-5 bg-paper-50 rounded-2xl border border-paper-300 shadow-sm overflow-hidden sticky top-20">
+        <!-- 購物車標題 -->
+        <div class="px-4 py-3.5 bg-paper-200/70 border-b border-paper-300 flex items-center justify-between">
+          <div class="flex items-center gap-2 font-bold text-coffee-800">
+            <i class="fa-solid fa-basket-shopping text-ambercaramel-500"></i>
+            <span>目前結帳明細</span>
+            <span id="cart-item-count" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-coffee-800 text-white">0 件</span>
+          </div>
+          <button onclick="clearCart()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline flex items-center gap-1">
+            <i class="fa-regular fa-trash-can"></i> 清空
+          </button>
+        </div>
+
+        <!-- 購物車品項清單 -->
+        <div id="cart-items-container" class="p-4 max-h-[300px] overflow-y-auto divide-y divide-paper-200">
+          <!-- 動態生成 -->
+        </div>
+
+        <!-- 結帳優惠與付款設定 -->
+        <div class="p-4 bg-paper-100/80 border-t border-paper-300 space-y-4">
+          
+          <!-- 結帳優惠設定 -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-coffee-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-tags text-ambercaramel-500"></i> 結帳優惠設定
+              </label>
+              <span id="discount-badge-label" class="text-[11px] font-semibold text-ambercaramel-600">原價無折扣</span>
+            </div>
+            <!-- 快捷折數按鈕 -->
+            <div class="grid grid-cols-5 gap-1.5">
+              <button type="button" onclick="setDiscountMode('none')" id="disc-btn-none" class="disc-btn py-1.5 rounded-xl text-xs font-semibold border border-ambercaramel-500 bg-ambercaramel-500 text-white transition">無折扣</button>
+              <button type="button" onclick="setDiscountMode('95')" id="disc-btn-95" class="disc-btn py-1.5 rounded-xl text-xs font-semibold border border-paper-300 bg-white text-coffee-800 hover:border-ambercaramel-500 transition">95 折</button>
+              <button type="button" onclick="setDiscountMode('90')" id="disc-btn-90" class="disc-btn py-1.5 rounded-xl text-xs font-semibold border border-paper-300 bg-white text-coffee-800 hover:border-ambercaramel-500 transition">9 折</button>
+              <button type="button" onclick="setDiscountMode('85')" id="disc-btn-85" class="disc-btn py-1.5 rounded-xl text-xs font-semibold border border-paper-300 bg-white text-coffee-800 hover:border-ambercaramel-500 transition">85 折</button>
+              <button type="button" onclick="setDiscountMode('custom')" id="disc-btn-custom" class="disc-btn py-1.5 rounded-xl text-xs font-semibold border border-paper-300 bg-white text-coffee-800 hover:border-ambercaramel-500 transition">自訂</button>
+            </div>
+            <!-- 自訂折數與手動折讓金額輸入 -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div id="custom-percent-box" class="hidden">
+                <label class="block text-[11px] text-coffee-600 mb-0.5">自訂折數 (%，如 88 為 88 折)</label>
+                <input type="number" id="custom-percent-input" min="1" max="100" value="90" oninput="renderCart()"
+                  class="w-full px-2.5 py-1.5 bg-white border border-paper-300 rounded-xl text-xs font-bold text-coffee-900 focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+              </div>
+              <div id="manual-deduct-box" class="col-span-2">
+                <label class="block text-[11px] text-coffee-600 mb-0.5">手動折讓金額（元）</label>
+                <input type="number" id="manual-deduct-input" min="0" value="0" oninput="renderCart()" placeholder="輸入折讓元數"
+                  class="w-full px-2.5 py-1.5 bg-white border border-paper-300 rounded-xl text-xs font-bold text-coffee-900 focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 金額小計與總計 -->
+          <div class="bg-white p-3.5 rounded-2xl border border-paper-300 space-y-1.5">
+            <div class="flex justify-between text-xs text-coffee-600">
+              <span>商品小計</span>
+              <span id="summary-subtotal" class="font-semibold">$0</span>
+            </div>
+            <div class="flex justify-between text-xs text-rose-600">
+              <span>優惠折抵</span>
+              <span id="summary-discount" class="font-semibold">-$0</span>
+            </div>
+            <div class="border-t border-paper-200 pt-2 flex justify-between items-baseline">
+              <span class="text-sm font-bold text-coffee-800">應收總金額</span>
+              <span id="summary-total" class="text-2xl font-extrabold text-ambercaramel-600">$0</span>
+            </div>
+          </div>
+
+          <!-- 四大付款方式選擇 -->
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-coffee-800">
+              <i class="fa-solid fa-wallet text-ambercaramel-500 mr-1"></i> 選擇付款方式
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="selectPayment('現金')" id="pay-btn-現金" class="pay-btn py-2.5 px-3 rounded-xl border-2 border-ambercaramel-500 bg-ambercaramel-500/10 text-coffee-900 text-xs font-bold flex items-center gap-2 transition">
+                <span>💵</span> <span>現金</span>
+              </button>
+              <button type="button" onclick="selectPayment('7-11 銷售')" id="pay-btn-7-11 銷售" class="pay-btn py-2.5 px-3 rounded-xl border border-paper-300 bg-white text-coffee-700 text-xs font-semibold flex items-center gap-2 hover:border-ambercaramel-400 transition">
+                <span>🏪</span> <span>7-11 銷售</span>
+              </button>
+              <button type="button" onclick="selectPayment('銀行轉帳')" id="pay-btn-銀行轉帳" class="pay-btn py-2.5 px-3 rounded-xl border border-paper-300 bg-white text-coffee-700 text-xs font-semibold flex items-center gap-2 hover:border-ambercaramel-400 transition">
+                <span>🏦</span> <span>銀行轉帳</span>
+              </button>
+              <button type="button" onclick="selectPayment('LINE Pay')" id="pay-btn-LINE Pay" class="pay-btn py-2.5 px-3 rounded-xl border border-paper-300 bg-white text-coffee-700 text-xs font-semibold flex items-center gap-2 hover:border-ambercaramel-400 transition">
+                <span>📱</span> <span>LINE Pay</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 現金實收與找零計算器 (僅選擇現金時顯示) -->
+          <div id="cash-calculator-box" class="bg-ambercaramel-500/10 border border-ambercaramel-500/30 p-3.5 rounded-2xl space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-bold text-coffee-900 shrink-0">現金實收金額</label>
+              <input type="number" id="cash-received-input" min="0" oninput="calculateCashChange()" placeholder="輸入實收金額"
+                class="w-36 px-3 py-1.5 bg-white border border-ambercaramel-500/50 rounded-xl text-right font-extrabold text-sm text-coffee-900 focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+            </div>
+            <!-- 快速面額按鈕 -->
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" onclick="setCashQuickAmount('exact')" class="py-1.5 rounded-lg bg-white hover:bg-ambercaramel-500 hover:text-white text-coffee-800 border border-paper-300 text-xs font-bold transition">剛好</button>
+              <button type="button" onclick="setCashQuickAmount(100)" class="py-1.5 rounded-lg bg-white hover:bg-ambercaramel-500 hover:text-white text-coffee-800 border border-paper-300 text-xs font-bold transition">$100</button>
+              <button type="button" onclick="setCashQuickAmount(500)" class="py-1.5 rounded-lg bg-white hover:bg-ambercaramel-500 hover:text-white text-coffee-800 border border-paper-300 text-xs font-bold transition">$500</button>
+              <button type="button" onclick="setCashQuickAmount(1000)" class="py-1.5 rounded-lg bg-white hover:bg-ambercaramel-500 hover:text-white text-coffee-800 border border-paper-300 text-xs font-bold transition">$1000</button>
+            </div>
+            <!-- 應找零金額顯示 -->
+            <div class="flex items-center justify-between pt-1 border-t border-ambercaramel-500/20">
+              <span class="text-xs font-bold text-coffee-800">應找零金額</span>
+              <span id="cash-change-display" class="text-lg font-extrabold text-emerald-700">$0</span>
+            </div>
+          </div>
+
+          <!-- 確認結帳按鈕 -->
+          <button type="button" onclick="processCheckout()" class="w-full py-3.5 px-5 rounded-2xl bg-coffee-800 hover:bg-coffee-900 active:scale-[0.99] text-white font-bold text-base shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-circle-check text-ambercaramel-400"></i>
+            <span>確認完成結帳</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- 分頁二：商品與庫存管理 (Inventory)                                  -->
+    <!-- ================================================================= -->
+    <section id="tab-inventory" class="hidden space-y-5">
+      
+      <!-- 新增商品卡片 -->
+      <div class="bg-paper-50 p-5 rounded-2xl border border-paper-300 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-base font-bold text-coffee-900 flex items-center gap-2">
+            <i class="fa-solid fa-plus-circle text-ambercaramel-500"></i> 新增商品至雲端庫存
+          </h2>
+          <button type="button" onclick="resetDemoProducts()" class="text-xs font-semibold text-coffee-600 hover:text-ambercaramel-600 underline">
+            還原丸義咖啡預設商品清單
+          </button>
+        </div>
+        <form onsubmit="handleAddProduct(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+          <div class="lg:col-span-4">
+            <label class="block text-xs font-semibold text-coffee-700 mb-1">商品名稱 *</label>
+            <input type="text" id="new-prod-name" required placeholder="例如：藝伎水洗濾掛包 (10入)"
+              class="w-full px-3.5 py-2.5 bg-white border border-paper-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+          </div>
           <div class="lg:col-span-3">
-            <label class="block text-xs font-semibold text-roast-700 mb-1">商品分類 *</label>
-            <select id="new-prod-category" class="w-full px-3.5 py-2.5 bg-white border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amberwarm-500">
-              <option value="手沖/義式咖啡">手沖/義式咖啡</option>
-              <option value="濾掛咖啡">濾掛咖啡</option>
-              <option value="自烘咖啡豆">自烘咖啡豆</option>
-              <option value="手工點心/堅果">手工點心/堅果</option>
+            <label class="block text-xs font-semibold text-coffee-700 mb-1">商品分類 *</label>
+            <select id="new-prod-category" class="w-full px-3.5 py-2.5 bg-white border border-paper-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ambercaramel-500">
+              <option value="咖啡豆">咖啡豆</option>
+              <option value="濾掛包">濾掛包</option>
+              <option value="飲品">飲品</option>
+              <option value="特調">特調</option>
+              <option value="小點">小點</option>
+              <option value="禮盒">禮盒</option>
               <option value="其他">其他</option>
             </select>
           </div>
           <div class="lg:col-span-2">
-<!-- ... existing code ... -->
-        <div>
-          <label class="block text-xs font-semibold text-roast-700 mb-1">分類</label>
-          <select id="edit-prod-category" class="w-full px-3 py-2 bg-white border border-cream-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amberwarm-500">
-            <option value="手沖/義式咖啡">手沖/義式咖啡</option>
-            <option value="濾掛咖啡">濾掛咖啡</option>
-            <option value="自烘咖啡豆">自烘咖啡豆</option>
-            <option value="手工點心/堅果">手工點心/堅果</option>
-            <option value="其他">其他</option>
-          </select>
+            <label class="block text-xs font-semibold text-coffee-700 mb-1">單價 (元) *</label>
+            <input type="number" id="new-prod-price" required min="0" placeholder="350"
+              class="w-full px-3.5 py-2.5 bg-white border border-paper-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+          </div>
+          <div class="lg:col-span-1">
+            <label class="block text-xs font-semibold text-coffee-700 mb-1">初始庫存 *</label>
+            <input type="number" id="new-prod-stock" required min="0" value="20"
+              class="w-full px-3 py-2.5 bg-white border border-paper-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+          </div>
+          <div class="lg:col-span-2">
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-ambercaramel-500 hover:bg-ambercaramel-600 text-white text-sm font-bold shadow transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-plus"></i> 新增商品
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 商品列表與即時編輯 -->
+      <div class="bg-paper-50 rounded-2xl border border-paper-300 shadow-xs overflow-hidden">
+        <div class="p-4 bg-paper-200/60 border-b border-paper-300 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <h3 class="font-bold text-coffee-900">商品與庫存總覽</h3>
+            <span id="inv-total-count" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-coffee-800 text-white">0 項</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <select id="inv-category-filter" onchange="renderInventoryTable()" class="px-3 py-2 bg-white border border-paper-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-ambercaramel-500">
+              <option value="全部">全部分類</option>
+            </select>
+            <input type="text" id="inv-search-input" oninput="renderInventoryTable()" placeholder="搜尋商品名稱..."
+              class="flex-1 sm:w-56 px-3 py-2 bg-white border border-paper-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+          </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-<!-- ... existing code ... -->
-  <!-- ==================== 雲端資料庫連線設定 Modal ==================== -->
-  <div id="cloud-modal" class="fixed inset-0 bg-roast-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-    <div class="bg-cream-50 w-full max-w-lg rounded-2xl shadow-2xl border border-cream-300 overflow-hidden">
-      <div class="p-5 bg-roast-800 text-cream-50 flex items-center justify-between">
-        <h3 class="font-bold text-lg flex items-center gap-2">
-          <i class="fa-solid fa-cloud text-amberwarm-400"></i> 跨機雲端資料庫連線設定
-        </h3>
-        <button onclick="closeCloudModal()" class="text-cream-300 hover:text-white">
-          <i class="fa-solid fa-xmark text-lg"></i>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-paper-100 border-b border-paper-300 text-xs font-bold text-coffee-700">
+                <th class="py-3 px-4">商品名稱</th>
+                <th class="py-3 px-4">分類</th>
+                <th class="py-3 px-4">單價 (行內修改)</th>
+                <th class="py-3 px-4">現有庫存 (行內修改)</th>
+                <th class="py-3 px-4">快速補貨</th>
+                <th class="py-3 px-4 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-table-body" class="divide-y divide-paper-200 text-sm">
+              <!-- 動態生成 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- 分頁三：營收與排行報表 (Reports)                                    -->
+    <!-- ================================================================= -->
+    <section id="tab-reports" class="hidden space-y-5">
+      
+      <!-- 時間篩選與報表匯出列 -->
+      <div class="bg-paper-50 p-4 rounded-2xl border border-paper-300 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="setReportFilter('today')" id="rep-filter-today" class="rep-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-coffee-800 text-white transition">今日</button>
+          <button onclick="setReportFilter('week')" id="rep-filter-week" class="rep-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-paper-300 text-coffee-800 hover:border-ambercaramel-500 transition">本週</button>
+          <button onclick="setReportFilter('month')" id="rep-filter-month" class="rep-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-paper-300 text-coffee-800 hover:border-ambercaramel-500 transition">本月</button>
+          <button onclick="setReportFilter('all')" id="rep-filter-all" class="rep-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-paper-300 text-coffee-800 hover:border-ambercaramel-500 transition">全部歷史紀錄</button>
+          <button onclick="setReportFilter('custom')" id="rep-filter-custom" class="rep-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-paper-300 text-coffee-800 hover:border-ambercaramel-500 transition">自訂日期</button>
+        </div>
+
+        <!-- 自訂起訖日期選擇 -->
+        <div id="custom-date-range-box" class="hidden flex flex-wrap items-center gap-2 text-xs">
+          <input type="date" id="report-start-date" onchange="renderReports()" class="px-2.5 py-1.5 bg-white border border-paper-300 rounded-xl" />
+          <span class="text-coffee-600 font-bold">至</span>
+          <input type="date" id="report-end-date" onchange="renderReports()" class="px-2.5 py-1.5 bg-white border border-paper-300 rounded-xl" />
+        </div>
+
+        <button type="button" onclick="exportSalesCSV()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5">
+          <i class="fa-solid fa-file-csv"></i> 匯出 CSV 報表
         </button>
       </div>
 
-      <div class="p-5 space-y-4 text-sm">
-        <!-- 目前連線資訊卡片 -->
-        <div class="bg-white p-4 rounded-xl border border-cream-200 space-y-2 text-xs">
-          <div class="flex justify-between items-center">
-            <span class="text-roast-600">連線狀態：</span>
-            <span id="modal-cloud-status" class="font-bold text-emerald-700">☁️ 雲端已連線（多機即時同步中）</span>
+      <!-- 四大核心 KPI 摘要卡片 -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-paper-50 p-4 rounded-2xl border border-paper-300 shadow-xs">
+          <div class="text-xs font-semibold text-coffee-600 flex items-center justify-between">
+            <span>總營業額 (淨額)</span>
+            <i class="fa-solid fa-sack-dollar text-ambercaramel-500"></i>
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-roast-600">Firebase 專案 ID：</span>
-            <span id="modal-project-id" class="font-mono font-bold text-roast-900 bg-cream-100 px-2 py-0.5 rounded">poker-a89a5</span>
+          <div id="kpi-revenue" class="text-2xl sm:text-3xl font-extrabold text-coffee-900 mt-2">$0</div>
+        </div>
+        <div class="bg-paper-50 p-4 rounded-2xl border border-paper-300 shadow-xs">
+          <div class="text-xs font-semibold text-coffee-600 flex items-center justify-between">
+            <span>總成交訂單數</span>
+            <i class="fa-solid fa-receipt text-ambercaramel-500"></i>
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-roast-600">獨立資料節點路徑：</span>
-            <span id="modal-db-path" class="font-mono font-bold text-amberwarm-600 bg-cream-100 px-2 py-0.5 rounded">/wantit_pos</span>
+          <div id="kpi-orders" class="text-2xl sm:text-3xl font-extrabold text-coffee-900 mt-2">0 筆</div>
+        </div>
+        <div class="bg-paper-50 p-4 rounded-2xl border border-paper-300 shadow-xs">
+          <div class="text-xs font-semibold text-coffee-600 flex items-center justify-between">
+            <span>平均客單價</span>
+            <i class="fa-solid fa-user-tag text-ambercaramel-500"></i>
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-roast-600">最後同步時間：</span>
-            <span id="modal-last-sync" class="font-medium text-roast-800">尚未同步</span>
+          <div id="kpi-aov" class="text-2xl sm:text-3xl font-extrabold text-coffee-900 mt-2">$0</div>
+        </div>
+        <div class="bg-paper-50 p-4 rounded-2xl border border-paper-300 shadow-xs">
+          <div class="text-xs font-semibold text-coffee-600 flex items-center justify-between">
+            <span>總折扣折讓金額</span>
+            <i class="fa-solid fa-percent text-rose-500"></i>
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-roast-600">離線待同步佇列：</span>
-            <span id="modal-queue-count" class="font-bold text-roast-900">0 筆</span>
+          <div id="kpi-discount" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-2">$0</div>
+        </div>
+      </div>
+
+      <!-- 付款方式分析 & 熱銷商品排行榜 (雙欄) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- 付款方式營收分析 -->
+        <div class="bg-paper-50 p-5 rounded-2xl border border-paper-300 shadow-xs space-y-4">
+          <h3 class="font-bold text-coffee-900 flex items-center gap-2">
+            <i class="fa-solid fa-credit-card text-ambercaramel-500"></i> 付款方式營收分析
+          </h3>
+          <div id="payment-breakdown-container" class="space-y-3.5">
+            <!-- 動態生成長條圖與明細 -->
+          </div>
+        </div>
+
+        <!-- 熱銷商品排行榜 -->
+        <div class="bg-paper-50 p-5 rounded-2xl border border-paper-300 shadow-xs space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-coffee-900 flex items-center gap-2">
+              <i class="fa-solid fa-trophy text-ambercaramel-500"></i> 熱銷商品排行榜
+            </h3>
+            <select id="ranking-sort-by" onchange="renderReports()" class="px-2.5 py-1 bg-white border border-paper-300 rounded-xl text-xs font-semibold">
+              <option value="qty">依銷售數量排序</option>
+              <option value="revenue">依銷售金額排序</option>
+            </select>
+          </div>
+          <div id="top-products-container" class="space-y-3 max-h-[340px] overflow-y-auto pr-1">
+            <!-- 動態生成排行 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 歷史訂單明細與作廢管理 -->
+      <div class="bg-paper-50 rounded-2xl border border-paper-300 shadow-xs overflow-hidden">
+        <div class="p-4 bg-paper-200/60 border-b border-paper-300 flex items-center justify-between">
+          <h3 class="font-bold text-coffee-900 flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-ambercaramel-500"></i> 區間交易訂單明細
+          </h3>
+          <span id="orders-list-count" class="text-xs font-semibold text-coffee-600">共 0 筆訂單</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-paper-100 border-b border-paper-300 text-xs font-bold text-coffee-700">
+                <th class="py-3 px-4">交易時間 / 單號</th>
+                <th class="py-3 px-4">購買品項摘要</th>
+                <th class="py-3 px-4">折扣</th>
+                <th class="py-3 px-4">付款方式</th>
+                <th class="py-3 px-4">實收金額</th>
+                <th class="py-3 px-4 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="orders-table-body" class="divide-y divide-paper-200 text-xs sm:text-sm">
+              <!-- 動態生成 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 雲端連線詳情與備份 Modal ==================== -->
+  <div id="cloud-modal" class="fixed inset-0 bg-coffee-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-paper-50 w-full max-w-lg rounded-2xl shadow-2xl border border-paper-300 overflow-hidden my-auto">
+      <div class="p-4 bg-coffee-800 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-cloud text-ambercaramel-400"></i> 獨立雲端連線與離線備份中心
+        </h3>
+        <button onclick="closeCloudModal()" class="text-paper-300 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <!-- 連線狀態摘要 -->
+        <div class="bg-white p-4 rounded-2xl border border-paper-300 space-y-2 text-xs">
+          <div class="flex justify-between">
+            <span class="text-coffee-600">雲端連線狀態：</span>
+            <span id="modal-cloud-status" class="font-bold text-emerald-700">🟢 雲端已同步 (wantit-pos)</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-coffee-600">獨立專案 ID：</span>
+            <span class="font-mono font-bold text-coffee-900 bg-paper-100 px-2 py-0.5 rounded">wantit-pos</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-coffee-600">資料庫路徑節點：</span>
+            <span class="font-mono font-bold text-ambercaramel-600 bg-paper-100 px-2 py-0.5 rounded">/wantit_pos</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-coffee-600">最後同步時間：</span>
+            <span id="modal-last-sync" class="font-semibold text-coffee-800">剛剛</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-coffee-600">離線待同步佇列：</span>
+            <span id="modal-queue-count" class="font-bold text-coffee-900">0 筆</span>
           </div>
         </div>
 
         <!-- 強制同步按鈕 -->
-        <button type="button" onclick="forceSyncNow()" class="w-full py-2.5 px-4 rounded-xl bg-amberwarm-500 hover:bg-amberwarm-600 text-white font-bold shadow transition flex items-center justify-center gap-2">
-          <i class="fa-solid fa-arrows-rotate"></i> 立即執行雙向強制同步
+        <button type="button" onclick="forceSyncNow()" class="w-full py-2.5 px-4 rounded-xl bg-ambercaramel-500 hover:bg-ambercaramel-600 text-white font-bold text-xs shadow transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-arrows-rotate"></i> 立即強制雙向同步
         </button>
 
-        <hr class="border-cream-200" />
-
-        <!-- 自訂 Config 切換區 -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-bold text-roast-900">進階：自訂 Firebase Config JSON（選填）</label>
-            <button type="button" onclick="resetDefaultFirebaseConfig()" class="text-xs text-amberwarm-600 hover:underline">恢復預設 poker-a89a5</button>
+        <!-- JSON 備份與還原 -->
+        <div class="bg-paper-100 p-4 rounded-2xl border border-paper-300 space-y-2.5">
+          <div class="font-bold text-xs text-coffee-900 flex items-center gap-1.5">
+            <i class="fa-solid fa-database text-ambercaramel-600"></i> 本地與雲端資料備份 / 還原 (JSON)
           </div>
-          <textarea id="custom-firebase-config-input" rows="4" placeholder='預設已自動連線至 poker-a89a5 (/wantit_pos)。若需切換其他專案，可在此貼上 Firebase Config JSON...' 
-            class="w-full p-2.5 bg-white border border-cream-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-amberwarm-500"></textarea>
-          <button type="button" onclick="applyCustomFirebaseConfig()" class="w-full py-2 px-4 rounded-xl bg-roast-800 hover:bg-roast-900 text-white text-xs font-semibold transition">
-            套用並重新連線
-          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="downloadBackupJSON()" class="py-2 px-3 rounded-xl bg-coffee-800 hover:bg-coffee-900 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-download"></i> 匯出 JSON 備份
+            </button>
+            <label class="py-2 px-3 rounded-xl bg-white hover:bg-paper-200 text-coffee-800 border border-paper-300 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-upload"></i> 匯入 JSON 還原
+              <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+            </label>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== Toast 訊息提示容器 ==================== -->
+  <!-- ==================== 結帳收據確認 Modal ==================== -->
+  <div id="receipt-modal" class="fixed inset-0 bg-coffee-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-paper-50 w-full max-w-md rounded-2xl shadow-2xl border border-paper-300 overflow-hidden">
+      <div class="p-4 bg-emerald-800 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-circle-check"></i> 結帳完成 · 交易收據
+        </h3>
+        <button onclick="closeReceiptModal()" class="text-emerald-100 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div id="receipt-content" class="p-5 space-y-3 text-xs font-mono bg-white m-4 rounded-xl border border-dashed border-paper-400">
+        <!-- 動態填入收據明細 -->
+      </div>
+      <div class="px-4 pb-4 flex gap-2">
+        <button type="button" onclick="copyReceiptSummary()" class="flex-1 py-2.5 px-3 rounded-xl bg-paper-200 hover:bg-paper-300 text-coffee-900 text-xs font-bold transition flex items-center justify-center gap-1.5">
+          <i class="fa-regular fa-copy"></i> 複製訂單摘要
+        </button>
+        <button type="button" onclick="closeReceiptModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-coffee-800 hover:bg-coffee-900 text-white text-xs font-bold transition">
+          完成並繼續收銀
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 自訂確認視窗 Modal (取代 confirm) ==================== -->
+  <div id="confirm-modal" class="fixed inset-0 bg-coffee-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-paper-50 w-full max-w-sm rounded-2xl shadow-2xl border border-paper-300 overflow-hidden p-5 space-y-4">
+      <h3 id="confirm-modal-title" class="font-bold text-base text-coffee-900">確認操作</h3>
+      <p id="confirm-modal-msg" class="text-xs sm:text-sm text-coffee-700 leading-relaxed"></p>
+      <div id="confirm-restock-wrapper" class="hidden flex items-center gap-2 bg-paper-100 p-2.5 rounded-xl border border-paper-300">
+        <input type="checkbox" id="confirm-restock-checkbox" checked class="w-4 h-4 accent-ambercaramel-500" />
+        <label for="confirm-restock-checkbox" class="text-xs font-semibold text-coffee-800">自動將此訂單商品數量回補至庫存</label>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeConfirmModal()" class="flex-1 py-2 rounded-xl bg-paper-200 hover:bg-paper-300 text-coffee-800 text-xs font-bold">取消</button>
+        <button type="button" id="confirm-modal-ok-btn" class="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Toast 提示容器 ==================== -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- ==================== JavaScript 核心邏輯 ==================== -->
   <script>
     /**
-     * 資料庫與狀態管理 (LocalStorage Keys & Firebase Config)
+     * 獨立 Firebase 專案設定 (wantit-pos)
      */
-    const STORAGE_KEYS = {
-      PRODUCTS: 'roast_brew_pos_products_v2',
-      ORDERS: 'roast_brew_pos_orders_v2',
-      SYNC_QUEUE: 'roast_brew_pos_sync_queue_v2',
-      CUSTOM_CONFIG: 'roast_brew_pos_firebase_cfg_v2'
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBdPhHKttb9QQwfTNttj3dz09a_IsgMXE8",
+      authDomain: "wantit-pos.firebaseapp.com",
+      databaseURL: "https://wantit-pos-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "wantit-pos",
+      storageBucket: "wantit-pos.firebasestorage.app",
+      messagingSenderId: "497202858184",
+      appId: "1:497202858184:web:9eb4940b7c7cb6d16f3dfd"
     };
 
-    // 預設連線至現有 Firebase 專案 poker-a89a5 並隔離於 /wantit_pos 節點
-    const DEFAULT_FIREBASE_CONFIG = {
-      projectId: "poker-a89a5",
-      databaseURL: "https://poker-a89a5-default-rtdb.firebaseio.com"
-    };
     const POS_ROOT_PATH = "wantit_pos";
 
-    // 預設精品咖啡館範例商品（融入特色品項）
+    const STORAGE_KEYS = {
+      PRODUCTS: 'wantit_pos_products_v4',
+      ORDERS: 'wantit_pos_orders_v4',
+      OFFLINE_QUEUE: 'wantit_pos_offline_queue_v4'
+    };
+
+    // 丸義咖啡 WANTIT COFFEE 預設精品商品清單
     const DEFAULT_PRODUCTS = [
-      { id: 'p1', name: '茉荔光影 精品手沖', category: '手沖/義式咖啡', price: 180, stock: 30 },
-      { id: 'p2', name: '茉荔小滿 特調冰萃', category: '手沖/義式咖啡', price: 165, stock: 35 },
-      { id: 'p3', name: '晚香星玉蘭 花香手沖', category: '手沖/義式咖啡', price: 190, stock: 25 },
-      { id: 'p4', name: '露西藝伎 莊園手沖', category: '手沖/義式咖啡', price: 240, stock: 20 },
-      { id: 'p5', name: '經典莊園 拿鐵咖啡', category: '手沖/義式咖啡', price: 130, stock: 60 },
-      { id: 'p6', name: '蕭邦濾掛咖啡 禮盒 (10入)', category: '濾掛咖啡', price: 360, stock: 28 },
-      { id: 'p7', name: '茉荔光影 單品濾掛包 (單包)', category: '濾掛咖啡', price: 45, stock: 100 },
-      { id: 'p8', name: '露西藝伎 精品咖啡豆 (半磅)', category: '自烘咖啡豆', price: 520, stock: 15 },
-      { id: 'p9', name: '晚香星玉蘭 咖啡豆 (半磅)', category: '自烘咖啡豆', price: 460, stock: 18 },
-      { id: 'p10', name: '陶甕烘焙腰果 鹽之花 (180g)', category: '手工點心/堅果', price: 240, stock: 22 },
-      { id: 'p11', name: '法式焦糖 肉桂捲', category: '手工點心/堅果', price: 110, stock: 10 },
-      { id: 'p12', name: '手作 巴斯克乳酪蛋糕', category: '手工點心/堅果', price: 135, stock: 6 }
+      { id: 'p_moli_drip', name: '茉荔光影 濾掛包', category: '濾掛包', price: 45, stock: 80 },
+      { id: 'p_moli_bean', name: '茉荔小滿 咖啡豆', category: '咖啡豆', price: 460, stock: 22 },
+      { id: 'p_magnolia_bean', name: '晚香星玉蘭 咖啡豆', category: '咖啡豆', price: 480, stock: 18 },
+      { id: 'p_chopin_drip', name: '蕭邦濾掛咖啡', category: '濾掛包', price: 50, stock: 65 },
+      { id: 'p_lucy_geisha', name: '露西藝伎 咖啡豆', category: '咖啡豆', price: 620, stock: 12 },
+      { id: 'p_red_special', name: '甘漬紅妍 特調', category: '特調', price: 170, stock: 30 },
+      { id: 'p_cashew_ww180', name: '陶甕烘焙 WW180 腰果', category: '小點', price: 250, stock: 25 },
+      { id: 'p_pourover_single', name: '手沖單品咖啡', category: '飲品', price: 160, stock: 40 },
+      { id: 'p_oat_latte', name: '燕麥奶拿鐵', category: '飲品', price: 145, stock: 50 },
+      { id: 'p_americano', name: '經典美式咖啡', category: '飲品', price: 110, stock: 60 },
+      { id: 'p_gift_box', name: '手沖禮盒組', category: '禮盒', price: 680, stock: 15 }
     ];
 
-    // 應用程式全域狀態
+    // 全域狀態管理
     let state = {
       products: [],
       orders: [],
-      syncQueue: [], // 離線待同步佇列: { id, type: 'ORDER_CREATE' | 'ORDER_VOID' | 'PRODUCTS_SYNC', payload, timestamp }
+      offlineQueue: [],
       cart: [],
       selectedCategory: '全部',
-      discountMode: 'none',
+      discountMode: 'none', // 'none' | '95' | '90' | '85' | 'custom'
       selectedPayment: '現金',
       reportFilter: 'today',
       firebaseConnected: false,
       lastSyncTime: null,
-      activeConfig: DEFAULT_FIREBASE_CONFIG
+      lastReceiptText: ''
     };
 
     let dbRef = null;
     let isInitialCloudChecked = false;
+    let pendingConfirmCallback = null;
 
     /**
-     * 初始化應用程式
+     * 應用程式啟動初始化
      */
     window.addEventListener('DOMContentLoaded', () => {
-      loadDataFromStorage();
+      loadFromLocalStorage();
       setupNetworkListeners();
       initFirebaseSyncEngine();
       renderCategoryFilters();
@@ -182,108 +652,89 @@
     });
 
     /**
-     * 從 LocalStorage 載入本機快取資料與離線佇列
+     * LocalStorage 讀寫工具
      */
-    function loadDataFromStorage() {
+    function loadFromLocalStorage() {
       try {
-        const rawProducts = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
+        const rawProds = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
         const rawOrders = localStorage.getItem(STORAGE_KEYS.ORDERS);
-        const rawQueue = localStorage.getItem(STORAGE_KEYS.SYNC_QUEUE);
-        const rawCfg = localStorage.getItem(STORAGE_KEYS.CUSTOM_CONFIG);
+        const rawQueue = localStorage.getItem(STORAGE_KEYS.OFFLINE_QUEUE);
 
-        state.products = rawProducts ? JSON.parse(rawProducts) : JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+        state.products = rawProds ? JSON.parse(rawProds) : JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
         state.orders = rawOrders ? JSON.parse(rawOrders) : [];
-        state.syncQueue = rawQueue ? JSON.parse(rawQueue) : [];
-
-        if (rawCfg) {
-          try {
-            state.activeConfig = JSON.parse(rawCfg);
-          } catch (e) {
-            state.activeConfig = DEFAULT_FIREBASE_CONFIG;
-          }
-        }
-      } catch (err) {
-        console.error('讀取本地資料失敗:', err);
+        state.offlineQueue = rawQueue ? JSON.parse(rawQueue) : [];
+      } catch (e) {
+        console.error('讀取 LocalStorage 失敗:', e);
         state.products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
         state.orders = [];
-        state.syncQueue = [];
+        state.offlineQueue = [];
       }
     }
 
-    function saveProductsToStorage() {
+    function saveProductsLocal() {
       localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(state.products));
     }
 
-    function saveOrdersToStorage() {
+    function saveOrdersLocal() {
       localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(state.orders));
     }
 
-    function saveSyncQueueToStorage() {
-      localStorage.setItem(STORAGE_KEYS.SYNC_QUEUE, JSON.stringify(state.syncQueue));
+    function saveQueueLocal() {
+      localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(state.offlineQueue));
       updateCloudStatusUI();
     }
 
     /**
      * =====================================================================
-     * Firebase Realtime Database 跨機即時同步與離線佇列引擎
+     * Firebase 跨機即時同步與離線雙向佇列引擎
      * =====================================================================
      */
     function initFirebaseSyncEngine() {
       try {
-        // 若已有初始化過的 Firebase App，先清除再重建（支援切換設定）
-        if (firebase.apps.length > 0) {
-          firebase.apps.forEach(app => app.delete());
+        if (firebase.apps.length === 0) {
+          firebase.initializeApp(DEFAULT_FIREBASE_CONFIG);
         }
-
-        const app = firebase.initializeApp(state.activeConfig);
-        const db = firebase.database(app);
+        const db = firebase.database();
         dbRef = db.ref(POS_ROOT_PATH);
 
-        // 1. 監聽 Firebase 實際連線狀態 (.info/connected)
+        // 1. 監聽 Firebase 連線狀態 (.info/connected)
         db.ref('.info/connected').on('value', (snap) => {
-          const isConnected = snap.val() === true && navigator.onLine;
-          state.firebaseConnected = isConnected;
+          const connected = snap.val() === true && navigator.onLine;
+          state.firebaseConnected = connected;
           updateCloudStatusUI();
-
-          if (isConnected) {
-            // 連線成功時，優先消化離線期間累積的待同步佇列
-            flushOfflineSyncQueue();
+          if (connected) {
+            flushOfflineQueue();
           }
         });
 
-        // 2. 首次連線偵測：檢查 /wantit_pos/products 是否已有資料
+        // 2. 首次連線偵測：若雲端 /wantit_pos/products 無資料則自動寫入丸義咖啡預設商品
         dbRef.child('products').once('value').then((snapshot) => {
           isInitialCloudChecked = true;
           if (!snapshot.exists() || snapshot.numChildren() === 0) {
-            // 雲端尚無資料，自動將目前本地商品清單（含特色品項）初始化寫入雲端
             const productsMap = {};
-            state.products.forEach(p => {
-              productsMap[p.id] = p;
-            });
+            state.products.forEach(p => { productsMap[p.id] = p; });
             dbRef.child('products').set(productsMap);
             state.lastSyncTime = new Date().toISOString();
             updateCloudStatusUI();
-            showToast('已自動將預設咖啡館商品同步初始化至雲端', 'success');
+            showToast('已自動將丸義咖啡預設商品初始化至雲端資料庫', 'success');
           }
         }).catch(err => {
-          console.warn('首次雲端檢查略過（可能處於離線狀態）:', err);
+          console.warn('雲端初始檢查略過（可能處於離線狀態）:', err);
         });
 
-        // 3. 即時跨機監聽：商品與庫存變動 (/wantit_pos/products)
+        // 3. 即時跨機監聽商品與庫存 (/wantit_pos/products)
         dbRef.child('products').on('value', (snapshot) => {
-          // 若本機尚有未推送的離線佇列，先等待佇列推送完成再覆蓋，避免蓋掉離線扣減的庫存
-          if (state.syncQueue.length > 0) return;
+          // 若尚有本地離線異動未推送，先保留本地畫面避免閃爍覆蓋
+          if (state.offlineQueue.length > 0) return;
 
           const val = snapshot.val();
           if (val) {
-            const cloudProducts = Array.isArray(val) ? val.filter(Boolean) : Object.values(val);
-            if (cloudProducts.length > 0) {
-              state.products = cloudProducts;
-              saveProductsToStorage();
+            const cloudProds = Array.isArray(val) ? val.filter(Boolean) : Object.values(val);
+            if (cloudProds.length > 0) {
+              state.products = cloudProds;
+              saveProductsLocal();
               state.lastSyncTime = new Date().toISOString();
               updateCloudStatusUI();
-
-              // 刷新所有相關畫面
               renderCategoryFilters();
               renderPosProducts();
               renderInventoryTable();
@@ -291,194 +742,1011 @@
           }
         });
 
-        // 4. 即時跨機監聽：訂單紀錄變動 (/wantit_pos/orders)
+        // 4. 即時跨機監聽交易訂單 (/wantit_pos/orders)
         dbRef.child('orders').on('value', (snapshot) => {
-          if (state.syncQueue.length > 0) return;
+          if (state.offlineQueue.length > 0) return;
 
           const val = snapshot.val();
           if (val) {
             const cloudOrders = Array.isArray(val) ? val.filter(Boolean) : Object.values(val);
-            // 依交易時間新到舊排序
             cloudOrders.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
             state.orders = cloudOrders;
-            saveOrdersToStorage();
+            saveOrdersLocal();
             state.lastSyncTime = new Date().toISOString();
             updateCloudStatusUI();
             renderReports();
           } else if (isInitialCloudChecked && state.orders.length > 0 && state.firebaseConnected) {
-            // 若雲端訂單被清空且無待同步佇列
             state.orders = [];
-            saveOrdersToStorage();
+            saveOrdersLocal();
             renderReports();
           }
         });
-
       } catch (err) {
-        console.error('Firebase 初始化失敗:', err);
+        console.error('Firebase 初始化異常:', err);
         state.firebaseConnected = false;
         updateCloudStatusUI();
-        showToast('雲端連線設定異常，已切換為純離線模式', 'warning');
       }
     }
 
     /**
-     * 將資料異動推送至雲端（若斷網則自動進入離線佇列）
+     * 將資料異動寫入離線佇列，若在線則立即推送至 Firebase
      */
-    function enqueueOrSyncAction(actionType, payload) {
-      const queueItem = {
-        id: 'sync_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        type: actionType,
+    function enqueueSyncAction(type, payload) {
+      const task = {
+        id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        type,
         payload,
         timestamp: new Date().toISOString()
       };
-
-      state.syncQueue.push(queueItem);
-      saveSyncQueueToStorage();
+      state.offlineQueue.push(task);
+      saveQueueLocal();
 
       if (navigator.onLine && state.firebaseConnected && dbRef) {
-        flushOfflineSyncQueue();
+        flushOfflineQueue();
       } else {
-        showToast(`離線已暫存（目前共 ${state.syncQueue.length} 筆待連線後同步）`, 'warning');
+        showToast(`離線已暫存（待同步 ${state.offlineQueue.length} 筆）`, 'warning');
       }
     }
 
     /**
-     * 批次消化離線待同步佇列至 Firebase Realtime Database
+     * 依序消化離線待同步佇列至 Firebase
      */
-    async function flushOfflineSyncQueue() {
-      if (!dbRef || !navigator.onLine || state.syncQueue.length === 0) return;
+    async function flushOfflineQueue() {
+      if (!dbRef || !navigator.onLine || state.offlineQueue.length === 0) return;
 
-      const itemsToProcess = [...state.syncQueue];
+      const tasks = [...state.offlineQueue];
       try {
-        for (const item of itemsToProcess) {
-          if (item.type === 'ORDER_CREATE') {
-            const { order, stockDeltas } = item.payload;
-            // 寫入訂單節點
+        for (const task of tasks) {
+          if (task.type === 'ORDER_CREATE') {
+            const { order, stockDeltas } = task.payload;
             await dbRef.child(`orders/${order.id}`).set(order);
-            // 使用 Transaction 安全扣減雲端庫存（確保多台裝置同時結帳不會互相覆蓋庫存）
-            for (const delta of stockDeltas) {
-              await dbRef.child(`products/${delta.productId}/stock`).transaction((currentStock) => {
-                if (currentStock === null) return delta.fallbackStock;
-                return Math.max(0, currentStock - delta.qtySold);
+            // 使用 Firebase transaction 原子交易扣減庫存，確保多機同時結帳不超賣
+            for (const d of stockDeltas) {
+              await dbRef.child(`products/${d.productId}/stock`).transaction((curr) => {
+                if (curr === null) return d.fallbackStock;
+                return Math.max(0, curr - d.qtySold);
               });
             }
-          } else if (item.type === 'ORDER_VOID') {
-            const { orderId, restockItems } = item.payload;
+          } else if (task.type === 'ORDER_VOID') {
+            const { orderId, restockItems } = task.payload;
             await dbRef.child(`orders/${orderId}`).remove();
             if (restockItems && restockItems.length > 0) {
-              for (const rItem of restockItems) {
-                await dbRef.child(`products/${rItem.productId}/stock`).transaction((currentStock) => {
-                  if (currentStock === null) return rItem.qty;
-                  return currentStock + rItem.qty;
+              for (const r of restockItems) {
+                await dbRef.child(`products/${r.productId}/stock`).transaction((curr) => {
+                  if (curr === null) return r.qty;
+                  return curr + r.qty;
                 });
               }
             }
-          } else if (item.type === 'PRODUCTS_FULL_SYNC') {
-            const productsMap = {};
-            item.payload.products.forEach(p => {
-              productsMap[p.id] = p;
-            });
-            await dbRef.child('products').set(productsMap);
-          } else if (item.type === 'CLEAR_ALL_ORDERS') {
-            await dbRef.child('orders').remove();
+          } else if (task.type === 'PRODUCTS_UPSERT_ALL') {
+            const map = {};
+            task.payload.products.forEach(p => { map[p.id] = p; });
+            await dbRef.child('products').set(map);
           }
 
-          // 成功處理一筆即從佇列移除
-          state.syncQueue = state.syncQueue.filter(q => q.id !== item.id);
-          saveSyncQueueToStorage();
+          state.offlineQueue = state.offlineQueue.filter(q => q.id !== task.id);
+          saveQueueLocal();
         }
 
         state.lastSyncTime = new Date().toISOString();
         updateCloudStatusUI();
 
-        // 佇列清空後，主動拉取一次最新雲端狀態確保多機完全一致
-        const prodSnap = await dbRef.child('products').once('value');
-        if (prodSnap.exists()) {
-          const val = prodSnap.val();
+        // 同步完成後向雲端拉取最新權威狀態
+        const pSnap = await dbRef.child('products').once('value');
+        if (pSnap.exists()) {
+          const val = pSnap.val();
           state.products = Array.isArray(val) ? val.filter(Boolean) : Object.values(val);
-          saveProductsToStorage();
+          saveProductsLocal();
           renderCategoryFilters();
           renderPosProducts();
           renderInventoryTable();
         }
 
-        const ordSnap = await dbRef.child('orders').once('value');
-        const ordVal = ordSnap.val();
-        state.orders = ordVal ? (Array.isArray(ordVal) ? ordVal.filter(Boolean) : Object.values(ordVal)) : [];
+        const oSnap = await dbRef.child('orders').once('value');
+        const oVal = oSnap.val();
+        state.orders = oVal ? (Array.isArray(oVal) ? oVal.filter(Boolean) : Object.values(oVal)) : [];
         state.orders.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-        saveOrdersToStorage();
+        saveOrdersLocal();
         renderReports();
 
-        if (itemsToProcess.length > 0) {
-          showToast(`已完成 ${itemsToProcess.length} 筆離線資料跨機雲端同步！`, 'success');
+        if (tasks.length > 0) {
+          showToast(`已完成 ${tasks.length} 筆離線資料跨機同步！`, 'success');
         }
       } catch (err) {
-        console.error('同步佇列推送失敗，將於下次連線重試:', err);
+        console.error('佇列同步失敗，將於下次連線重試:', err);
       }
     }
 
     /**
-     * 更新頂部導航列與設定視窗的雲端連線狀態 UI
+     * 更新頂部導覽列與設定視窗的雲端狀態燈號
      */
     function updateCloudStatusUI() {
       const btn = document.getElementById('cloud-status-btn');
       const dot = document.getElementById('cloud-dot');
       const text = document.getElementById('cloud-text');
       const badge = document.getElementById('pending-queue-badge');
-      const queueCount = state.syncQueue.length;
+      const queueLen = state.offlineQueue.length;
+      const isOnline = navigator.onLine && state.firebaseConnected;
 
-      const isOnlineAndConnected = navigator.onLine && state.firebaseConnected;
-
-      if (queueCount > 0) {
+      if (queueLen > 0) {
         badge.classList.remove('hidden');
-        badge.textContent = `${queueCount} 待同步`;
+        badge.textContent = `${queueLen}`;
       } else {
         badge.classList.add('hidden');
       }
 
-      if (isOnlineAndConnected) {
-        btn.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 hover:brightness-110 transition cursor-pointer';
+      if (isOnline) {
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold bg-emerald-950/85 text-emerald-300 border border-emerald-700/60 hover:brightness-110 transition cursor-pointer shadow-xs';
         dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
-        text.textContent = '☁️ 雲端已連線（多機即時同步中）';
+        text.textContent = '🟢 雲端已同步 (wantit-pos)';
       } else {
-        btn.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-950/90 text-amber-300 border border-amber-600/70 hover:brightness-110 transition cursor-pointer';
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold bg-amber-950/90 text-amber-300 border border-amber-600/70 hover:brightness-110 transition cursor-pointer shadow-xs';
         dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
-        text.textContent = `📴 離線收銀模式（已暫存 ${queueCount} 筆待同步）`;
+        text.textContent = `📴 離線收銀模式（待同步 ${queueLen} 筆）`;
       }
 
-      // 同步更新雲端設定 Modal 內的資訊
       const modalStatus = document.getElementById('modal-cloud-status');
       if (modalStatus) {
-        modalStatus.textContent = isOnlineAndConnected
-          ? '☁️ 雲端已連線（多機即時同步中）'
-          : `📴 離線收銀模式（已暫存 ${queueCount} 筆待同步）`;
-        modalStatus.className = isOnlineAndConnected ? 'font-bold text-emerald-700' : 'font-bold text-amber-700';
-        document.getElementById('modal-project-id').textContent = state.activeConfig.projectId || '自訂專案';
-        document.getElementById('modal-db-path').textContent = `/${POS_ROOT_PATH}`;
-        document.getElementById('modal-last-sync').textContent = state.lastSyncTime ? formatDateTime(state.lastSyncTime) : '等待首次同步';
-        document.getElementById('modal-queue-count').textContent = `${queueCount} 筆`;
+        modalStatus.textContent = isOnline
+          ? '🟢 雲端已同步 (wantit-pos)'
+          : `📴 離線收銀模式（待同步 ${queueLen} 筆）`;
+        modalStatus.className = isOnline ? 'font-bold text-emerald-700' : 'font-bold text-amber-700';
+        document.getElementById('modal-last-sync').textContent = state.lastSyncTime ? formatDateTime(state.lastSyncTime) : '尚未同步';
+        document.getElementById('modal-queue-count').textContent = `${queueLen} 筆`;
       }
     }
 
-    /**
-     * 網路連線/離線狀態即時監聽
-     */
     function setupNetworkListeners() {
       window.addEventListener('online', () => {
         updateCloudStatusUI();
-        showToast('網路已恢復，正在自動補傳離線交易資料至雲端...', 'success');
-        flushOfflineSyncQueue();
+        showToast('網路已恢復，正在自動補傳離線資料...', 'success');
+        flushOfflineQueue();
       });
       window.addEventListener('offline', () => {
         state.firebaseConnected = false;
         updateCloudStatusUI();
-        showToast('網路已中斷，系統已切換為離線收銀模式', 'warning');
+        showToast('網路已中斷，已自動切換為離線收銀模式', 'warning');
       });
     }
 
     /**
-     * 雲端連線設定 Modal 控制
+     * 主分頁切換
      */
+    function switchTab(tab) {
+      ['pos', 'inventory', 'reports'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const navBtn = document.getElementById(`nav-${t}`);
+        navBtn.classList.remove('tab-btn-active');
+        navBtn.classList.add('text-paper-300');
+      });
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`nav-${tab}`);
+      activeBtn.classList.add('tab-btn-active');
+      activeBtn.classList.remove('text-paper-300');
+
+      if (tab === 'reports') renderReports();
+      if (tab === 'inventory') renderInventoryTable();
+    }
+
+    /* =====================================================================
+     * 1. 前台收銀結帳邏輯 (POS)
+     * ===================================================================== */
+    function renderCategoryFilters() {
+      const categories = ['全部', ...new Set(state.products.map(p => p.category))];
+      const container = document.getElementById('pos-category-filters');
+      container.innerHTML = categories.map(cat => {
+        const isActive = state.selectedCategory === cat;
+        return `
+          <button type="button" onclick="selectPosCategory('${cat}')"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              isActive
+                ? 'bg-coffee-800 text-white shadow-xs'
+                : 'bg-paper-100 text-coffee-700 hover:bg-paper-200 border border-paper-300'
+            }">
+            ${cat}
+          </button>
+        `;
+      }).join('');
+
+      // 同步更新庫存分頁分類下拉選單
+      const invSelect = document.getElementById('inv-category-filter');
+      if (invSelect) {
+        const prev = invSelect.value || '全部';
+        invSelect.innerHTML = categories.map(c => `<option value="${c}">${c === '全部' ? '全部分類' : c}</option>`).join('');
+        invSelect.value = categories.includes(prev) ? prev : '全部';
+      }
+    }
+
+    function selectPosCategory(cat) {
+      state.selectedCategory = cat;
+      renderCategoryFilters();
+      renderPosProducts();
+    }
+
+    function clearPosSearch() {
+      document.getElementById('pos-search-input').value = '';
+      renderPosProducts();
+    }
+
+    function renderPosProducts() {
+      const keyword = document.getElementById('pos-search-input').value.trim().toLowerCase();
+      document.getElementById('pos-search-clear').classList.toggle('hidden', !keyword);
+
+      const filtered = state.products.filter(p => {
+        const matchCat = state.selectedCategory === '全部' || p.category === state.selectedCategory;
+        const matchKey = !keyword || p.name.toLowerCase().includes(keyword) || p.category.toLowerCase().includes(keyword);
+        return matchCat && matchKey;
+      });
+
+      const grid = document.getElementById('pos-products-grid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-12 text-center text-coffee-600 bg-paper-50 rounded-2xl border border-paper-300">
+            <i class="fa-solid fa-mug-saucer text-3xl text-paper-400 mb-2"></i>
+            <p class="text-sm font-semibold">找不到符合條件的商品</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(prod => {
+        const isOutOfStock = prod.stock <= 0;
+        const isLowStock = prod.stock > 0 && prod.stock <= 3;
+
+        let stockBadge = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">庫存 ${prod.stock}</span>`;
+        if (isOutOfStock) {
+          stockBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">已售完</span>`;
+        } else if (isLowStock) {
+          stockBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">低庫存 ${prod.stock}</span>`;
+        }
+
+        return `
+          <button type="button" onclick="addToCart('${prod.id}')" ${isOutOfStock ? 'disabled' : ''}
+            class="text-left p-3.5 rounded-2xl border transition flex flex-col justify-between min-h-[124px] ${
+              isOutOfStock
+                ? 'bg-paper-200/60 border-paper-300 opacity-60 cursor-not-allowed'
+                : 'bg-paper-50 hover:bg-white border-paper-300 hover:border-ambercaramel-500 hover:shadow-md active:scale-[0.98] cursor-pointer'
+            }">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-paper-200 text-coffee-700">${prod.category}</span>
+                ${stockBadge}
+              </div>
+              <h4 class="font-bold text-sm text-coffee-900 leading-snug line-clamp-2">${prod.name}</h4>
+            </div>
+            <div class="pt-3 flex items-center justify-between">
+              <span class="text-base font-extrabold text-ambercaramel-600">$${prod.price}</span>
+              ${!isOutOfStock ? '<span class="w-6 h-6 rounded-full bg-coffee-800 text-white flex items-center justify-center text-xs"><i class="fa-solid fa-plus"></i></span>' : ''}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function addToCart(productId) {
+      const prod = state.products.find(p => p.id === productId);
+      if (!prod || prod.stock <= 0) {
+        showToast('此商品目前無庫存', 'warning');
+        return;
+      }
+
+      const existing = state.cart.find(c => c.productId === productId);
+      if (existing) {
+        if (existing.qty >= prod.stock) {
+          showToast(`「${prod.name}」已達目前最高庫存上限 (${prod.stock})`, 'warning');
+          return;
+        }
+        existing.qty += 1;
+      } else {
+        state.cart.push({
+          productId: prod.id,
+          name: prod.name,
+          price: prod.price,
+          qty: 1
+        });
+      }
+      renderCart();
+    }
+
+    function updateCartQty(productId, delta) {
+      const item = state.cart.find(c => c.productId === productId);
+      if (!item) return;
+
+      const prod = state.products.find(p => p.id === productId);
+      const maxStock = prod ? prod.stock : 999;
+
+      const nextQty = item.qty + delta;
+      if (nextQty <= 0) {
+        state.cart = state.cart.filter(c => c.productId !== productId);
+      } else if (nextQty > maxStock) {
+        showToast(`庫存不足，最多僅可購買 ${maxStock} 件`, 'warning');
+        return;
+      } else {
+        item.qty = nextQty;
+      }
+      renderCart();
+    }
+
+    function removeFromCart(productId) {
+      state.cart = state.cart.filter(c => c.productId !== productId);
+      renderCart();
+    }
+
+    function clearCart() {
+      state.cart = [];
+      document.getElementById('manual-deduct-input').value = '0';
+      setDiscountMode('none');
+      renderCart();
+    }
+
+    function setDiscountMode(mode) {
+      state.discountMode = mode;
+      document.querySelectorAll('.disc-btn').forEach(btn => {
+        btn.className = 'disc-btn py-1.5 rounded-xl text-xs font-semibold border border-paper-300 bg-white text-coffee-800 hover:border-ambercaramel-500 transition';
+      });
+      const activeBtn = document.getElementById(`disc-btn-${mode}`);
+      if (activeBtn) {
+        activeBtn.className = 'disc-btn py-1.5 rounded-xl text-xs font-semibold border border-ambercaramel-500 bg-ambercaramel-500 text-white transition';
+      }
+
+      const customBox = document.getElementById('custom-percent-box');
+      const deductBox = document.getElementById('manual-deduct-box');
+      if (mode === 'custom') {
+        customBox.classList.remove('hidden');
+        deductBox.classList.remove('col-span-2');
+      } else {
+        customBox.classList.add('hidden');
+        deductBox.classList.add('col-span-2');
+      }
+      renderCart();
+    }
+
+    function calculateCartTotals() {
+      const subtotal = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+      let rate = 1;
+      let label = '原價無折扣';
+
+      if (state.discountMode === '95') { rate = 0.95; label = '95 折優惠'; }
+      else if (state.discountMode === '90') { rate = 0.90; label = '9 折優惠'; }
+      else if (state.discountMode === '85') { rate = 0.85; label = '85 折優惠'; }
+      else if (state.discountMode === 'custom') {
+        const pct = Math.min(100, Math.max(1, parseFloat(document.getElementById('custom-percent-input').value) || 100));
+        rate = pct / 100;
+        label = `自訂 ${pct} 折`;
+      }
+
+      const afterRate = Math.round(subtotal * rate);
+      const rateDiscount = subtotal - afterRate;
+      const manualDeduct = Math.max(0, parseInt(document.getElementById('manual-deduct-input').value, 10) || 0);
+
+      const totalDiscount = Math.min(subtotal, rateDiscount + manualDeduct);
+      const total = Math.max(0, subtotal - totalDiscount);
+
+      if (manualDeduct > 0 && state.discountMode === 'none') {
+        label = `手動折讓 $${manualDeduct}`;
+      } else if (manualDeduct > 0) {
+        label += ` + 折讓 $${manualDeduct}`;
+      }
+
+      return { subtotal, discount: totalDiscount, total, label };
+    }
+
+    function renderCart() {
+      const container = document.getElementById('cart-items-container');
+      const totalCount = state.cart.reduce((acc, i) => acc + i.qty, 0);
+      document.getElementById('cart-item-count').textContent = `${totalCount} 件`;
+
+      if (state.cart.length === 0) {
+        container.innerHTML = `
+          <div class="py-10 text-center text-coffee-600">
+            <i class="fa-solid fa-cart-plus text-2xl text-paper-400 mb-2"></i>
+            <p class="text-xs font-semibold">購物車目前為空，請點選左側商品加入</p>
+          </div>
+        `;
+      } else {
+        container.innerHTML = state.cart.map(item => `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-coffee-900 truncate">${item.name}</div>
+              <div class="text-[11px] text-coffee-600">$${item.price} × ${item.qty} = <span class="font-bold text-coffee-900">$${item.price * item.qty}</span></div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="updateCartQty('${item.productId}', -1)" class="w-7 h-7 rounded-lg bg-paper-200 hover:bg-paper-300 text-coffee-900 font-bold text-xs flex items-center justify-center">-</button>
+              <span class="w-6 text-center text-xs font-bold">${item.qty}</span>
+              <button type="button" onclick="updateCartQty('${item.productId}', 1)" class="w-7 h-7 rounded-lg bg-paper-200 hover:bg-paper-300 text-coffee-900 font-bold text-xs flex items-center justify-center">+</button>
+              <button type="button" onclick="removeFromCart('${item.productId}')" class="w-7 h-7 rounded-lg text-rose-500 hover:bg-rose-50 text-xs flex items-center justify-center ml-1">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const { subtotal, discount, total, label } = calculateCartTotals();
+      document.getElementById('discount-badge-label').textContent = label;
+      document.getElementById('summary-subtotal').textContent = `$${subtotal.toLocaleString()}`;
+      document.getElementById('summary-discount').textContent = `-$${discount.toLocaleString()}`;
+      document.getElementById('summary-total').textContent = `$${total.toLocaleString()}`;
+
+      calculateCashChange();
+    }
+
+    function selectPayment(method) {
+      state.selectedPayment = method;
+      document.querySelectorAll('.pay-btn').forEach(btn => {
+        btn.className = 'pay-btn py-2.5 px-3 rounded-xl border border-paper-300 bg-white text-coffee-700 text-xs font-semibold flex items-center gap-2 hover:border-ambercaramel-400 transition';
+      });
+      const activeBtn = document.getElementById(`pay-btn-${method}`);
+      if (activeBtn) {
+        activeBtn.className = 'pay-btn py-2.5 px-3 rounded-xl border-2 border-ambercaramel-500 bg-ambercaramel-500/10 text-coffee-900 text-xs font-bold flex items-center gap-2 transition';
+      }
+
+      const cashBox = document.getElementById('cash-calculator-box');
+      if (method === '現金') {
+        cashBox.classList.remove('hidden');
+        calculateCashChange();
+      } else {
+        cashBox.classList.add('hidden');
+      }
+    }
+
+    function setCashQuickAmount(val) {
+      const { total } = calculateCartTotals();
+      const input = document.getElementById('cash-received-input');
+      if (val === 'exact') {
+        input.value = total;
+      } else {
+        input.value = val;
+      }
+      calculateCashChange();
+    }
+
+    function calculateCashChange() {
+      const { total } = calculateCartTotals();
+      const received = parseInt(document.getElementById('cash-received-input').value, 10) || 0;
+      const display = document.getElementById('cash-change-display');
+
+      if (received === 0 && total > 0) {
+        display.textContent = '$0';
+        display.className = 'text-lg font-extrabold text-coffee-600';
+        return;
+      }
+      const change = received - total;
+      if (change < 0) {
+        display.textContent = `不足 $${Math.abs(change).toLocaleString()}`;
+        display.className = 'text-base font-extrabold text-rose-600';
+      } else {
+        display.textContent = `$${change.toLocaleString()}`;
+        display.className = 'text-lg font-extrabold text-emerald-700';
+      }
+    }
+
+    function processCheckout() {
+      if (state.cart.length === 0) {
+        showToast('購物車內尚無商品，請先點選商品', 'warning');
+        return;
+      }
+
+      const { subtotal, discount, total, label } = calculateCartTotals();
+      let cashReceived = total;
+      let cashChange = 0;
+
+      if (state.selectedPayment === '現金') {
+        const rawCash = document.getElementById('cash-received-input').value;
+        cashReceived = rawCash === '' ? total : (parseInt(rawCash, 10) || 0);
+        if (cashReceived < total) {
+          showToast(`現金實收金額 ($${cashReceived}) 不足應收總額 ($${total})`, 'error');
+          return;
+        }
+        cashChange = cashReceived - total;
+      }
+
+      // 扣減本地庫存並記錄同步異動量
+      const stockDeltas = [];
+      state.cart.forEach(item => {
+        const prod = state.products.find(p => p.id === item.productId);
+        if (prod) {
+          prod.stock = Math.max(0, prod.stock - item.qty);
+          stockDeltas.push({
+            productId: prod.id,
+            qtySold: item.qty,
+            fallbackStock: prod.stock
+          });
+        }
+      });
+      saveProductsLocal();
+
+      // 建立訂單物件
+      const now = new Date();
+      const orderId = 'WI-' + now.getFullYear().toString().slice(-2) +
+        String(now.getMonth() + 1).padStart(2, '0') +
+        String(now.getDate()).padStart(2, '0') + '-' +
+        String(Math.floor(1000 + Math.random() * 9000));
+
+      const newOrder = {
+        id: orderId,
+        timestamp: now.toISOString(),
+        items: JSON.parse(JSON.stringify(state.cart)),
+        subtotal,
+        discount,
+        discountLabel: label,
+        total,
+        paymentMethod: state.selectedPayment,
+        cashReceived,
+        cashChange
+      };
+
+      state.orders.unshift(newOrder);
+      saveOrdersLocal();
+
+      // 推送至跨機雲端同步佇列
+      enqueueSyncAction('ORDER_CREATE', {
+        order: newOrder,
+        stockDeltas
+      });
+
+      // 顯示收據並重置購物車
+      showReceiptModal(newOrder);
+      state.cart = [];
+      document.getElementById('cash-received-input').value = '';
+      document.getElementById('manual-deduct-input').value = '0';
+      setDiscountMode('none');
+      renderPosProducts();
+      renderCart();
+      renderInventoryTable();
+      renderReports();
+    }
+
+    function showReceiptModal(order) {
+      const itemsLines = order.items.map(i =>
+        `<div class="flex justify-between"><span>${i.name} × ${i.qty}</span><span>$${i.price * i.qty}</span></div>`
+      ).join('');
+
+      const cashHtml = order.paymentMethod === '現金'
+        ? `<div class="flex justify-between text-coffee-700"><span>現金實收：</span><span>$${order.cashReceived}</span></div>
+           <div class="flex justify-between font-bold text-emerald-700"><span>應找零：</span><span>$${order.cashChange}</span></div>`
+        : '';
+
+      document.getElementById('receipt-content').innerHTML = `
+        <div class="text-center border-b border-dashed border-paper-400 pb-2">
+          <div class="font-bold text-sm text-coffee-900">丸義咖啡 WANTIT COFFEE</div>
+          <div class="text-[11px] text-coffee-600">${formatDateTime(order.timestamp)}</div>
+          <div class="text-[11px] font-bold text-coffee-800">單號：${order.id}</div>
+        </div>
+        <div class="space-y-1 py-1">${itemsLines}</div>
+        <div class="border-t border-dashed border-paper-400 pt-2 space-y-1">
+          <div class="flex justify-between"><span>小計：</span><span>$${order.subtotal}</span></div>
+          <div class="flex justify-between text-rose-600"><span>優惠 (${order.discountLabel})：</span><span>-$${order.discount}</span></div>
+          <div class="flex justify-between font-extrabold text-sm text-coffee-900 pt-1"><span>實收總計：</span><span>$${order.total}</span></div>
+          <div class="flex justify-between text-coffee-700 pt-1"><span>付款方式：</span><span class="font-bold">${order.paymentMethod}</span></div>
+          ${cashHtml}
+        </div>
+      `;
+
+      state.lastReceiptText = [
+        `【丸義咖啡 WANTIT COFFEE 交易明細】`,
+        `單號：${order.id}`,
+        `時間：${formatDateTime(order.timestamp)}`,
+        `--------------------`,
+        ...order.items.map(i => `${i.name} x${i.qty} = $${i.price * i.qty}`),
+        `--------------------`,
+        `小計：$${order.subtotal}`,
+        `折扣：-$${order.discount} (${order.discountLabel})`,
+        `實收總計：$${order.total} (${order.paymentMethod})`
+      ].join('\n');
+
+      const modal = document.getElementById('receipt-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeReceiptModal() {
+      const modal = document.getElementById('receipt-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyReceiptSummary() {
+      const ta = document.createElement('textarea');
+      ta.value = state.lastReceiptText;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製訂單明細摘要！', 'success');
+      } catch (e) {
+        showToast('複製失敗', 'error');
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+
+    /* =====================================================================
+     * 2. 商品與庫存管理邏輯 (Inventory)
+     * ===================================================================== */
+    function handleAddProduct(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-prod-name').value.trim();
+      const category = document.getElementById('new-prod-category').value;
+      const price = Math.max(0, parseInt(document.getElementById('new-prod-price').value, 10) || 0);
+      const stock = Math.max(0, parseInt(document.getElementById('new-prod-stock').value, 10) || 0);
+
+      if (!name) return;
+
+      const newProd = {
+        id: 'prod_' + Date.now(),
+        name,
+        category,
+        price,
+        stock
+      };
+
+      state.products.unshift(newProd);
+      saveProductsLocal();
+      enqueueSyncAction('PRODUCTS_UPSERT_ALL', { products: state.products });
+
+      document.getElementById('new-prod-name').value = '';
+      document.getElementById('new-prod-price').value = '';
+      document.getElementById('new-prod-stock').value = '20';
+
+      renderCategoryFilters();
+      renderPosProducts();
+      renderInventoryTable();
+      showToast(`已新增商品「${name}」並同步至雲端`, 'success');
+    }
+
+    function renderInventoryTable() {
+      const catFilter = document.getElementById('inv-category-filter').value;
+      const keyword = document.getElementById('inv-search-input').value.trim().toLowerCase();
+
+      const filtered = state.products.filter(p => {
+        const matchCat = catFilter === '全部' || p.category === catFilter;
+        const matchKey = !keyword || p.name.toLowerCase().includes(keyword);
+        return matchCat && matchKey;
+      });
+
+      document.getElementById('inv-total-count').textContent = `${filtered.length} 項`;
+      const tbody = document.getElementById('inventory-table-body');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-coffee-600 text-xs">無符合條件的商品資料</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(prod => `
+        <tr class="hover:bg-paper-100/70 transition">
+          <td class="py-3 px-4 font-bold text-coffee-900">${prod.name}</td>
+          <td class="py-3 px-4">
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-paper-200 text-coffee-800">${prod.category}</span>
+          </td>
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-1">
+              <span class="text-xs text-coffee-600">$</span>
+              <input type="number" min="0" value="${prod.price}" onchange="inlineUpdatePrice('${prod.id}', this.value)"
+                class="w-20 px-2 py-1 bg-white border border-paper-300 rounded-lg text-xs font-bold text-coffee-900 focus:outline-none focus:ring-2 focus:ring-ambercaramel-500" />
+            </div>
+          </td>
+          <td class="py-3 px-4">
+            <input type="number" min="0" value="${prod.stock}" onchange="inlineUpdateStock('${prod.id}', this.value)"
+              class="w-20 px-2 py-1 bg-white border rounded-lg text-xs font-bold focus:outline-none focus:ring-2 focus:ring-ambercaramel-500 ${
+                prod.stock <= 3 ? 'border-rose-400 text-rose-700 bg-rose-50' : 'border-paper-300 text-coffee-900'
+              }" />
+          </td>
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="quickRestock('${prod.id}', 1)" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-200 text-xs font-bold transition">+1</button>
+              <button type="button" onclick="quickRestock('${prod.id}', 5)" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-200 text-xs font-bold transition">+5</button>
+              <button type="button" onclick="quickRestock('${prod.id}', 10)" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-200 text-xs font-bold transition">+10</button>
+            </div>
+          </td>
+          <td class="py-3 px-4 text-right">
+            <button type="button" onclick="confirmDeleteProduct('${prod.id}')" class="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold transition">
+              <i class="fa-regular fa-trash-can"></i> 刪除
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function inlineUpdatePrice(productId, val) {
+      const price = Math.max(0, parseInt(val, 10) || 0);
+      const prod = state.products.find(p => p.id === productId);
+      if (!prod) return;
+      prod.price = price;
+      saveProductsLocal();
+      enqueueSyncAction('PRODUCTS_UPSERT_ALL', { products: state.products });
+      renderPosProducts();
+      showToast(`已更新「${prod.name}」單價為 $${price}`, 'success');
+    }
+
+    function inlineUpdateStock(productId, val) {
+      const stock = Math.max(0, parseInt(val, 10) || 0);
+      const prod = state.products.find(p => p.id === productId);
+      if (!prod) return;
+      prod.stock = stock;
+      saveProductsLocal();
+      enqueueSyncAction('PRODUCTS_UPSERT_ALL', { products: state.products });
+      renderInventoryTable();
+      renderPosProducts();
+      showToast(`已更新「${prod.name}」庫存為 ${stock}`, 'success');
+    }
+
+    function quickRestock(productId, delta) {
+      const prod = state.products.find(p => p.id === productId);
+      if (!prod) return;
+      prod.stock = Math.max(0, prod.stock + delta);
+      saveProductsLocal();
+      enqueueSyncAction('PRODUCTS_UPSERT_ALL', { products: state.products });
+      renderInventoryTable();
+      renderPosProducts();
+      showToast(`「${prod.name}」補貨 +${delta}，目前庫存 ${prod.stock}`, 'success');
+    }
+
+    function confirmDeleteProduct(productId) {
+      const prod = state.products.find(p => p.id === productId);
+      if (!prod) return;
+      openConfirmModal(
+        '刪除商品確認',
+        `確定要將「${prod.name}」從所有收銀機清單中移除嗎？（歷史訂單報表不受影響）`,
+        false,
+        () => {
+          state.products = state.products.filter(p => p.id !== productId);
+          state.cart = state.cart.filter(c => c.productId !== productId);
+          saveProductsLocal();
+          enqueueSyncAction('PRODUCTS_UPSERT_ALL', { products: state.products });
+          renderCategoryFilters();
+          renderPosProducts();
+          renderCart();
+          renderInventoryTable();
+          showToast('已刪除商品並同步至雲端', 'success');
+        }
+      );
+    }
+
+    function resetDemoProducts() {
+      openConfirmModal(
+        '還原丸義咖啡預設商品',
+        '確定要將商品列表重置為丸義咖啡預設的 11 項精品商品嗎？這會同步更新所有連線裝置。',
+        false,
+        () => {
+          state.products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+          state.cart = [];
+          saveProductsLocal();
+          enqueueSyncAction('PRODUCTS_UPSERT_ALL', { products: state.products });
+          renderCategoryFilters();
+          renderPosProducts();
+          renderCart();
+          renderInventoryTable();
+          showToast('已還原丸義咖啡預設商品清單', 'success');
+        }
+      );
+    }
+
+    /* =====================================================================
+     * 3. 營收與排行報表邏輯 (Reports)
+     * ===================================================================== */
+    function setReportFilter(mode) {
+      state.reportFilter = mode;
+      document.querySelectorAll('.rep-filter-btn').forEach(btn => {
+        btn.className = 'rep-filter-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-paper-300 text-coffee-800 hover:border-ambercaramel-500 transition';
+      });
+      const active = document.getElementById(`rep-filter-${mode}`);
+      if (active) {
+        active.className = 'rep-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-coffee-800 text-white transition';
+      }
+
+      const customBox = document.getElementById('custom-date-range-box');
+      if (mode === 'custom') {
+        customBox.classList.remove('hidden');
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (!document.getElementById('report-start-date').value) {
+          document.getElementById('report-start-date').value = todayStr;
+        }
+        if (!document.getElementById('report-end-date').value) {
+          document.getElementById('report-end-date').value = todayStr;
+        }
+      } else {
+        customBox.classList.add('hidden');
+      }
+      renderReports();
+    }
+
+    function getFilteredOrders() {
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      return state.orders.filter(o => {
+        const d = new Date(o.timestamp);
+        if (state.reportFilter === 'today') {
+          return d >= startOfToday;
+        } else if (state.reportFilter === 'week') {
+          const dayOfWeek = now.getDay() || 7;
+          const startOfWeek = new Date(startOfToday);
+          startOfWeek.setDate(startOfToday.getDate() - (dayOfWeek - 1));
+          return d >= startOfWeek;
+        } else if (state.reportFilter === 'month') {
+          const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+          return d >= startOfMonth;
+        } else if (state.reportFilter === 'custom') {
+          const sVal = document.getElementById('report-start-date').value;
+          const eVal = document.getElementById('report-end-date').value;
+          if (sVal && d < new Date(sVal + 'T00:00:00')) return false;
+          if (eVal && d > new Date(eVal + 'T23:59:59')) return false;
+          return true;
+        }
+        return true;
+      });
+    }
+
+    function renderReports() {
+      const orders = getFilteredOrders();
+
+      // 1. 核心 KPI 計算
+      const totalRev = orders.reduce((s, o) => s + o.total, 0);
+      const totalOrders = orders.length;
+      const aov = totalOrders > 0 ? Math.round(totalRev / totalOrders) : 0;
+      const totalDiscount = orders.reduce((s, o) => s + (o.discount || 0), 0);
+
+      document.getElementById('kpi-revenue').textContent = `$${totalRev.toLocaleString()}`;
+      document.getElementById('kpi-orders').textContent = `${totalOrders} 筆`;
+      document.getElementById('kpi-aov').textContent = `$${aov.toLocaleString()}`;
+      document.getElementById('kpi-discount').textContent = `$${totalDiscount.toLocaleString()}`;
+
+      // 2. 付款方式分析
+      const methods = [
+        { key: '現金', icon: '💵', barColor: 'bg-emerald-600' },
+        { key: '7-11 銷售', icon: '🏪', barColor: 'bg-orange-500' },
+        { key: '銀行轉帳', icon: '🏦', barColor: 'bg-sky-600' },
+        { key: 'LINE Pay', icon: '📱', barColor: 'bg-lime-600' }
+      ];
+
+      const payContainer = document.getElementById('payment-breakdown-container');
+      payContainer.innerHTML = methods.map(m => {
+        const matched = orders.filter(o => o.paymentMethod === m.key);
+        const amt = matched.reduce((s, o) => s + o.total, 0);
+        const pct = totalRev > 0 ? Math.round((amt / totalRev) * 100) : 0;
+
+        return `
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-coffee-900">${m.icon} ${m.key} <span class="text-coffee-600 font-normal">(${matched.length} 筆)</span></span>
+              <span class="font-extrabold text-coffee-900">$${amt.toLocaleString()} <span class="text-coffee-600 font-semibold">(${pct}%)</span></span>
+            </div>
+            <div class="w-full h-2.5 bg-paper-200 rounded-full overflow-hidden">
+              <div class="h-full ${m.barColor} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 3. 熱銷商品排行榜
+      const prodStatsMap = {};
+      let totalSoldQty = 0;
+      orders.forEach(o => {
+        o.items.forEach(item => {
+          if (!prodStatsMap[item.name]) {
+            prodStatsMap[item.name] = { name: item.name, qty: 0, revenue: 0 };
+          }
+          prodStatsMap[item.name].qty += item.qty;
+          prodStatsMap[item.name].revenue += item.price * item.qty;
+          totalSoldQty += item.qty;
+        });
+      });
+
+      const sortBy = document.getElementById('ranking-sort-by').value;
+      const rankedList = Object.values(prodStatsMap).sort((a, b) =>
+        sortBy === 'qty' ? b.qty - a.qty : b.revenue - a.revenue
+      );
+
+      const rankContainer = document.getElementById('top-products-container');
+      if (rankedList.length === 0) {
+        rankContainer.innerHTML = `<div class="py-10 text-center text-xs text-coffee-600">此時間區間尚無商品銷售紀錄</div>`;
+      } else {
+        const maxMetric = sortBy === 'qty' ? rankedList[0].qty : rankedList[0].revenue;
+        rankContainer.innerHTML = rankedList.map((item, idx) => {
+          const rank = idx + 1;
+          let badgeClass = 'bg-paper-200 text-coffee-800';
+          if (rank === 1) badgeClass = 'bg-amber-400 text-coffee-950';
+          else if (rank === 2) badgeClass = 'bg-stone-300 text-coffee-950';
+          else if (rank === 3) badgeClass = 'bg-amber-700 text-white';
+
+          const revShare = totalRev > 0 ? Math.round((item.revenue / totalRev) * 100) : 0;
+          const barWidth = maxMetric > 0 ? Math.round(((sortBy === 'qty' ? item.qty : item.revenue) / maxMetric) * 100) : 0;
+
+          return `
+            <div class="bg-white p-3 rounded-xl border border-paper-200 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-5 h-5 rounded-full ${badgeClass} font-extrabold text-[11px] flex items-center justify-center shrink-0">${rank}</span>
+                  <span class="font-bold text-coffee-900 truncate">${item.name}</span>
+                </div>
+                <div class="text-right shrink-0">
+                  <span class="font-extrabold text-ambercaramel-600">$${item.revenue.toLocaleString()}</span>
+                  <span class="text-coffee-600 ml-1">(${item.qty} 件 · ${revShare}%)</span>
+                </div>
+              </div>
+              <div class="w-full h-1.5 bg-paper-100 rounded-full overflow-hidden">
+                <div class="h-full bg-ambercaramel-500 rounded-full" style="width: ${barWidth}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 4. 歷史訂單明細表格
+      document.getElementById('orders-list-count').textContent = `共 ${orders.length} 筆訂單`;
+      const ordersBody = document.getElementById('orders-table-body');
+      if (orders.length === 0) {
+        ordersBody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-coffee-600 text-xs">此時間區間尚無交易紀錄</td></tr>`;
+      } else {
+        ordersBody.innerHTML = orders.map(o => {
+          const itemsSummary = o.items.map(i => `${i.name}×${i.qty}`).join('、');
+          return `
+            <tr class="hover:bg-paper-100/70 transition">
+              <td class="py-3 px-4">
+                <div class="font-bold text-coffee-900">${o.id}</div>
+                <div class="text-[11px] text-coffee-600">${formatDateTime(o.timestamp)}</div>
+              </td>
+              <td class="py-3 px-4 max-w-xs truncate text-coffee-800" title="${itemsSummary}">${itemsSummary}</td>
+              <td class="py-3 px-4 text-rose-600 font-semibold">-$${o.discount || 0}</td>
+              <td class="py-3 px-4">
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-paper-200 text-coffee-800">${o.paymentMethod}</span>
+              </td>
+              <td class="py-3 px-4 font-extrabold text-coffee-900">$${o.total.toLocaleString()}</td>
+              <td class="py-3 px-4 text-right space-x-1">
+                <button type="button" onclick="viewOrderReceipt('${o.id}')" class="px-2.5 py-1 rounded-lg bg-paper-200 hover:bg-paper-300 text-coffee-800 text-xs font-semibold">詳情</button>
+                <button type="button" onclick="confirmVoidOrder('${o.id}')" class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold">作廢</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function viewOrderReceipt(orderId) {
+      const order = state.orders.find(o => o.id === orderId);
+      if (order) showReceiptModal(order);
+    }
+
+    function confirmVoidOrder(orderId) {
+      const order = state.orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      openConfirmModal(
+        `作廢訂單 #${order.id}`,
+        `確定要作廢此筆實收 $${order.total.toLocaleString()} 的訂單嗎？作廢後將同步從所有裝置的營收報表中移除。`,
+        true,
+        () => {
+          const shouldRestock = document.getElementById('confirm-restock-checkbox').checked;
+          const restockItems = [];
+          if (shouldRestock) {
+            order.items.forEach(item => {
+              const prod = state.products.find(p => p.id === item.productId);
+              if (prod) prod.stock += item.qty;
+              restockItems.push({ productId: item.productId, qty: item.qty });
+            });
+            saveProductsLocal();
+          }
+
+          state.orders = state.orders.filter(o => o.id !== orderId);
+          saveOrdersLocal();
+
+          enqueueSyncAction('ORDER_VOID', {
+            orderId,
+            restockItems: shouldRestock ? restockItems : []
+          });
+
+          renderPosProducts();
+          renderInventoryTable();
+          renderReports();
+          showToast(shouldRestock ? '訂單已作廢並自動回補庫存' : '訂單已作廢', 'success');
+        }
+      );
+    }
+
+    /* =====================================================================
+     * 4. 雲端管理面板、JSON 備份與 CSV 報表匯出
+     * ===================================================================== */
     function openCloudModal() {
       updateCloudStatusUI();
       const modal = document.getElementById('cloud-modal');
@@ -494,252 +1762,68 @@
 
     function forceSyncNow() {
       if (!navigator.onLine) {
-        showToast('目前裝置無網路連線，無法執行雲端同步', 'warning');
+        showToast('目前無網路連線，無法進行同步', 'warning');
         return;
       }
-      if (state.syncQueue.length > 0) {
-        flushOfflineSyncQueue();
+      if (state.offlineQueue.length > 0) {
+        flushOfflineQueue();
       } else {
         initFirebaseSyncEngine();
-        showToast('已重新向雲端資料庫請求最新資料', 'success');
+        showToast('已向 wantit-pos 雲端資料庫同步最新狀態', 'success');
       }
     }
 
-    function applyCustomFirebaseConfig() {
-      const raw = document.getElementById('custom-firebase-config-input').value.trim();
-      if (!raw) {
-        showToast('請貼上有效的 Firebase Config JSON', 'warning');
-        return;
-      }
-      try {
-        const parsed = JSON.parse(raw);
-        if (!parsed.databaseURL && !parsed.projectId) {
-          throw new Error('缺少 databaseURL 或 projectId');
-        }
-        state.activeConfig = parsed;
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_CONFIG, JSON.stringify(parsed));
-        initFirebaseSyncEngine();
-        showToast('已套用自訂 Firebase 設定並重新連線', 'success');
-      } catch (err) {
-        showToast('JSON 格式錯誤，請確認括號與引號是否正確', 'error');
-      }
-    }
-
-    function resetDefaultFirebaseConfig() {
-      state.activeConfig = DEFAULT_FIREBASE_CONFIG;
-      localStorage.removeItem(STORAGE_KEYS.CUSTOM_CONFIG);
-      document.getElementById('custom-firebase-config-input').value = '';
-      initFirebaseSyncEngine();
-      showToast('已恢復連線至預設專案 poker-a89a5 (/wantit_pos)', 'success');
-    }
-
-    /**
-     * 主分頁切換控制
-     */
-    function switchTab(tabName) {
-// ... existing code ...
-        // 依據分類決定小圖示
-        let iconClass = 'fa-mug-hot';
-        if (prod.category === '自烘咖啡豆' || prod.category === '咖啡豆') iconClass = 'fa-seedling';
-        else if (prod.category === '濾掛咖啡' || prod.category === '濾掛包') iconClass = 'fa-envelope-open-text';
-        else if (prod.category === '手工點心/堅果' || prod.category === '點心/堅果') iconClass = 'fa-cookie-bite';
-        else if (prod.category === '其他') iconClass = 'fa-bag-shopping';
-
-        return `
-<!-- ... existing code ... -->
-      // 2. 扣除商品庫存並準備同步參數
-      const stockDeltas = [];
-      state.cart.forEach(item => {
-        const prod = state.products.find(p => p.id === item.productId);
-        if (prod) {
-          prod.stock = Math.max(0, prod.stock - item.qty);
-          stockDeltas.push({
-            productId: prod.id,
-            qtySold: item.qty,
-            fallbackStock: prod.stock
-          });
-        }
-      });
-      saveProductsToStorage();
-
-      // 3. 建立訂單物件並寫入紀錄
-      const now = new Date();
-      const orderId = 'ORD-' + now.getFullYear().toString().slice(-2) +
-        String(now.getMonth() + 1).padStart(2, '0') +
-        String(now.getDate()).padStart(2, '0') + '-' +
-        String(Math.floor(1000 + Math.random() * 9000));
-
-      const newOrder = {
-        id: orderId,
-        timestamp: now.toISOString(),
-        items: JSON.parse(JSON.stringify(state.cart)),
-        subtotal,
-        discount,
-        total,
-        paymentMethod: state.selectedPayment,
-        cashReceived,
-        cashChange
+    function downloadBackupJSON() {
+      const payload = {
+        brand: 'WANTIT COFFEE 丸義咖啡 POS',
+        exportedAt: new Date().toISOString(),
+        products: state.products,
+        orders: state.orders
       };
-
-      state.orders.unshift(newOrder);
-      saveOrdersToStorage();
-
-      // 推送至跨機雲端同步佇列（在線秒同步、離線自動暫存補傳）
-      enqueueOrSyncAction('ORDER_CREATE', {
-        order: newOrder,
-        stockDeltas
-      });
-
-      // 4. 顯示收據明細 Modal
-      showReceiptModal(newOrder);
-<!-- ... existing code ... -->
-      state.products.unshift(newProd);
-      saveProductsToStorage();
-      enqueueOrSyncAction('PRODUCTS_FULL_SYNC', { products: state.products });
-
-      // 重置表單
-      document.getElementById('new-prod-name').value = '';
-      document.getElementById('new-prod-price').value = '';
-      document.getElementById('new-prod-stock').value = '20';
-
-      renderInventoryTable();
-      renderCategoryFilters();
-      renderPosProducts();
-      showToast(`已新增商品「${name}」並同步至雲端`, 'success');
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `wantit_pos_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已匯出 JSON 備份檔案', 'success');
     }
 
-    function renderInventoryTable() {
-<!-- ... existing code ... -->
-      const prod = state.products.find(p => p.id === productId);
-      if (prod) {
-        prod.price = price;
-        saveProductsToStorage();
-        enqueueOrSyncAction('PRODUCTS_FULL_SYNC', { products: state.products });
-        renderPosProducts();
-        showToast(`已更新「${prod.name}」單價為 $${price}`, 'success');
-      }
-    }
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!Array.isArray(data.products) || !Array.isArray(data.orders)) {
+            throw new Error('備份格式不正確');
+          }
+          state.products = data.products;
+          state.orders = data.orders;
+          saveProductsLocal();
+          saveOrdersLocal();
 
-    function adjustStock(productId, delta) {
-      const prod = state.products.find(p => p.id === productId);
-      if (!prod) return;
-      prod.stock = Math.max(0, prod.stock + delta);
-      saveProductsToStorage();
-      enqueueOrSyncAction('PRODUCTS_FULL_SYNC', { products: state.products });
-      renderInventoryTable();
-      renderPosProducts();
-      showToast(`「${prod.name}」庫存已調整為 ${prod.stock}`, 'success');
-    }
-
-    function openEditProductModal(productId) {
-<!-- ... existing code ... -->
-      prod.price = parseInt(document.getElementById('edit-prod-price').value, 10) || 0;
-      prod.stock = parseInt(document.getElementById('edit-prod-stock').value, 10) || 0;
-
-      saveProductsToStorage();
-      enqueueOrSyncAction('PRODUCTS_FULL_SYNC', { products: state.products });
-      closeEditProductModal();
-      renderInventoryTable();
-      renderCategoryFilters();
-      renderPosProducts();
-      showToast('商品資訊已更新並同步至雲端', 'success');
-    }
-
-    function confirmDeleteProduct(productId) {
-      const prod = state.products.find(p => p.id === productId);
-      if (!prod) return;
-      openConfirmModal(
-        '刪除商品確認',
-        `確定要將「${prod.name}」從所有收銀機的商品清單中移除嗎？(歷史交易報表紀錄仍會保留)`,
-        false,
-        () => {
-          state.products = state.products.filter(p => p.id !== productId);
-          state.cart = state.cart.filter(c => c.productId !== productId);
-          saveProductsToStorage();
-          enqueueOrSyncAction('PRODUCTS_FULL_SYNC', { products: state.products });
-          renderInventoryTable();
-          renderCategoryFilters();
-          renderPosProducts();
-          renderCart();
-          showToast('已刪除商品並同步更新', 'success');
-        }
-      );
-    }
-
-    function resetDemoProducts() {
-      openConfirmModal(
-        '還原預設範例商品',
-        '確定要將商品列表重置為系統內建的 12 項咖啡館特色商品（含茉荔光影、露西藝伎、陶甕烘焙腰果等）嗎？這將會同步更新所有連線裝置。',
-        false,
-        () => {
-          state.products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
-          state.cart = [];
-          saveProductsToStorage();
-          enqueueOrSyncAction('PRODUCTS_FULL_SYNC', { products: state.products });
-          renderInventoryTable();
-          renderCategoryFilters();
-          renderPosProducts();
-          renderCart();
-          showToast('已還原預設特色商品並同步至雲端', 'success');
-        }
-      );
-    }
-
-    /* =====================================================================
-     * 3. 營收與銷售報表邏輯
-     * ===================================================================== */
-<!-- ... existing code ... -->
-      openConfirmModal(
-        `作廢訂單 #${order.id}`,
-        `確定要作廢此筆金額為 $${order.total.toLocaleString()} 的交易紀錄嗎？作廢後將從所有裝置的營收報表中移除。`,
-        true,
-        () => {
-          const shouldRestock = document.getElementById('confirm-restock-checkbox').checked;
-          const restockItems = [];
-          if (shouldRestock) {
-            order.items.forEach(item => {
-              const prod = state.products.find(p => p.id === item.productId);
-              if (prod) {
-                prod.stock += item.qty;
-              }
-              restockItems.push({ productId: item.productId, qty: item.qty });
-            });
-            saveProductsToStorage();
+          // 推送還原資料至雲端
+          enqueueSyncAction('PRODUCTS_UPSERT_ALL', { products: state.products });
+          if (dbRef && navigator.onLine) {
+            const ordMap = {};
+            state.orders.forEach(o => { ordMap[o.id] = o; });
+            dbRef.child('orders').set(ordMap);
           }
 
-          state.orders = state.orders.filter(o => o.id !== orderId);
-          saveOrdersToStorage();
-
-          enqueueOrSyncAction('ORDER_VOID', {
-            orderId,
-            restockItems: shouldRestock ? restockItems : []
-          });
-
-          renderReports();
-          renderInventoryTable();
-          renderPosProducts();
-          showToast(shouldRestock ? '訂單已作廢，商品庫存已自動回補並同步' : '訂單已作廢並同步', 'success');
-        }
-      );
-    }
-
-    /* =====================================================================
-     * 4. 離線備份、JSON 還原與 CSV 報表匯出
-     * ===================================================================== */
-<!-- ... existing code ... -->
-          saveProductsToStorage();
-          saveOrdersToStorage();
-          enqueueOrSyncAction('PRODUCTS_FULL_SYNC', { products: state.products });
-
           renderCategoryFilters();
           renderPosProducts();
           renderCart();
           renderInventoryTable();
           renderReports();
-          closeBackupModal();
-          showToast(`還原成功！載入 ${state.products.length} 項商品與 ${state.orders.length} 筆交易`, 'success');
+          closeCloudModal();
+          showToast(`還原成功！已載入 ${state.products.length} 項商品與 ${state.orders.length} 筆訂單`, 'success');
         } catch (err) {
-          showToast('匯入失敗：檔案格式錯誤或已損毀', 'error');
+          showToast('匯入失敗：JSON 檔案格式無效', 'error');
         } finally {
           event.target.value = '';
         }
@@ -748,24 +1832,106 @@
     }
 
     function exportSalesCSV() {
-<!-- ... existing code ... -->
-    function clearAllOrdersConfirm() {
-      closeBackupModal();
-      openConfirmModal(
-        '清空所有交易紀錄',
-        '確定要刪除雲端與本機的所有歷史訂單與營收報表數據嗎？此動作無法復原（建議先下載 JSON 備份）。',
-        false,
-        () => {
-          state.orders = [];
-          saveOrdersToStorage();
-          enqueueOrSyncAction('CLEAR_ALL_ORDERS', {});
-          renderReports();
-          showToast('已清空所有交易紀錄並同步至雲端', 'success');
-        }
-      );
+      const orders = getFilteredOrders();
+      if (orders.length === 0) {
+        showToast('目前篩選區間無訂單可匯出', 'warning');
+        return;
+      }
+
+      const headers = ['訂單編號', '交易時間', '購買品項明細', '商品小計', '優惠折扣', '實收總金額', '付款方式'];
+      const rows = orders.map(o => {
+        const itemsStr = o.items.map(i => `${i.name}x${i.qty}`).join('; ');
+        return [
+          o.id,
+          formatDateTime(o.timestamp),
+          `"${itemsStr.replace(/"/g, '""')}"`,
+          o.subtotal,
+          o.discount || 0,
+          o.total,
+          o.paymentMethod
+        ].join(',');
+      });
+
+      // 加入 UTF-8 BOM (\uFEFF) 確保 Excel 開啟中文不亂碼
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `wantit_sales_report_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已匯出 CSV 營收報表！', 'success');
     }
 
     /* =====================================================================
-     * 共用 UI 元件：確認視窗、Toast 通知與格式化工具
+     * 共用 UI 元件：自訂確認視窗、Toast 通知與時間格式化
      * ===================================================================== */
-<!-- ... existing code ... -->
+    function openConfirmModal(title, message, showRestockOption, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-msg').textContent = message;
+      const restockWrap = document.getElementById('confirm-restock-wrapper');
+      if (showRestockOption) {
+        restockWrap.classList.remove('hidden');
+        document.getElementById('confirm-restock-checkbox').checked = true;
+      } else {
+        restockWrap.classList.add('hidden');
+      }
+      pendingConfirmCallback = onConfirm;
+
+      const okBtn = document.getElementById('confirm-modal-ok-btn');
+      okBtn.onclick = () => {
+        closeConfirmModal();
+        if (pendingConfirmCallback) pendingConfirmCallback();
+      };
+
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      let bgClass = 'bg-coffee-800 text-white border-coffee-700';
+      let icon = 'fa-circle-check text-emerald-400';
+      if (type === 'warning') {
+        bgClass = 'bg-amber-900 text-amber-50 border-amber-700';
+        icon = 'fa-triangle-exclamation text-amber-300';
+      } else if (type === 'error') {
+        bgClass = 'bg-rose-900 text-white border-rose-700';
+        icon = 'fa-circle-xmark text-rose-300';
+      }
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-xl text-xs font-semibold transition-all duration-300 ${bgClass}`;
+      toast.innerHTML = `<i class="fa-solid ${icon} text-sm"></i><span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function formatDateTime(isoStr) {
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${y}/${m}/${day} ${hh}:${mm}`;
+    }
+  </script>
+</body>
+</html>
