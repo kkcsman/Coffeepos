@@ -634,6 +634,22 @@
       font-weight: 700;
     }
 
+    .badge-unpaid { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+    .badge-paid { background: var(--success-soft); color: var(--success); }
+    .btn-pay-settle {
+      background: var(--success);
+      color: #fff;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: inline-block;
+    }
+    .btn-pay-settle:hover { opacity: 0.9; }
+
     /* Reports */
     .kpi-grid {
       display: grid;
@@ -816,6 +832,7 @@
                 <button class="pay-btn" data-pay="7-11銷售">🏪 7-11 銷售</button>
                 <button class="pay-btn" data-pay="銀行轉帳">🏦 銀行轉帳</button>
                 <button class="pay-btn" data-pay="LINE Pay">💚 LINE Pay</button>
+                <button class="pay-btn" data-pay="未付訂單" style="grid-column: 1 / -1; border-style: dashed; color: #b45309;">⏳ 未付訂單（先記帳 / 待收款）</button>
               </div>
             </div>
 
@@ -947,7 +964,15 @@
               <input type="date" id="endDateInput" class="inline-edit" />
             </span>
           </div>
-          <button class="btn-secondary" id="exportCsvBtn">📥 匯出 Excel CSV 報表</button>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <select id="reportPayStatusFilter" class="inline-edit">
+              <option value="all">全部付款狀態</option>
+              <option value="paid">僅已收款訂單</option>
+              <option value="unpaid">僅⏳未付訂單</option>
+            </select>
+            <button class="btn-secondary" id="openImportOrderModalBtn">📤 匯入歷史訂單</button>
+            <button class="btn-secondary" id="exportCsvBtn">📥 匯出 Excel CSV 報表</button>
+          </div>
         </div>
       </div>
 
@@ -1048,6 +1073,50 @@
     }
   }
 }</pre>
+    </div>
+  </div>
+
+  <!-- SETTLE UNPAID ORDER MODAL -->
+  <div class="modal-backdrop" id="settleModal">
+    <div class="modal" style="max-width:420px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>💰 未付訂單收款確認</h3>
+        <button class="btn-secondary" id="closeSettleModalBtn">關閉</button>
+      </div>
+      <div class="diag-box" id="settleOrderInfo"></div>
+      <div style="font-size:0.86rem;font-weight:700;margin-bottom:8px;">請選擇實際收款方式：</div>
+      <div class="pay-methods" id="settlePayMethods" style="margin-bottom:14px;">
+        <button type="button" class="pay-btn active" data-pay="現金">💵 現金</button>
+        <button type="button" class="pay-btn" data-pay="7-11銷售">🏪 7-11 銷售</button>
+        <button type="button" class="pay-btn" data-pay="銀行轉帳">🏦 銀行轉帳</button>
+        <button type="button" class="pay-btn" data-pay="LINE Pay">💚 LINE Pay</button>
+      </div>
+      <button type="button" class="btn-primary" id="confirmSettleBtn">確認已收款並入帳</button>
+    </div>
+  </div>
+
+  <!-- IMPORT HISTORICAL ORDERS MODAL -->
+  <div class="modal-backdrop" id="importOrderModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>📤 匯入歷史訂單資訊</h3>
+        <button class="btn-secondary" id="closeImportOrderModalBtn">關閉</button>
+      </div>
+      <p style="font-size:0.86rem;color:var(--text-muted);margin-top:6px;">
+        支援匯入 <strong>CSV 檔案</strong>（可直接下載範本填寫，或匯入本系統匯出的 CSV 報表）或 <strong>JSON 備份檔</strong>，匯入後將自動合併至訂單紀錄並同步至雲端（不重複覆蓋同單號）。
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button type="button" class="btn-secondary" id="downloadOrderTemplateBtn">📄 下載歷史訂單 CSV 範本</button>
+        <label class="btn-primary" style="width:auto;padding:8px 16px;font-size:0.88rem;cursor:pointer;display:inline-block;">
+          選擇 CSV / JSON 檔案匯入
+          <input type="file" id="importHistoricalOrderInput" accept=".csv,.json" style="display:none;" />
+        </label>
+      </div>
+      <div style="font-size:0.82rem;color:var(--text-muted);background:var(--bg);padding:10px;border-radius:8px;border:1px solid var(--border);">
+        <strong>CSV 欄位格式說明：</strong><br/>
+        <code>單號, 時間, 付款方式, 付款狀態(已付款/未付款), 品項明細(如: 茉荔光影 咖啡豆 (半磅)x2; 蕭邦濾掛咖啡 (單包)x1), 實收總額, 備註</code><br/>
+        <span style="display:block;margin-top:4px;">※ 若單號留空，系統會自動產生歷史單號；時間支援 <code>2026/12/01 14:30:00</code> 格式。</span>
+      </div>
     </div>
   </div>
 
@@ -1722,6 +1791,7 @@
         if (prod) prod.stock = Math.max(0, prod.stock - item.qty);
       });
 
+      const isUnpaid = state.paymentMethod === "未付訂單";
       const now = new Date();
       const order = {
         id: "ORD-" + now.getFullYear() + String(now.getMonth() + 1).padStart(2, "0") + String(now.getDate()).padStart(2, "0") + "-" + String(now.getTime()).slice(-5),
@@ -1736,7 +1806,8 @@
         manualAllowance: allowance,
         total: grandTotal,
         paymentMethod: state.paymentMethod,
-        cashReceived: state.paymentMethod === "現金" ? (state.cashReceived || grandTotal) : grandTotal,
+        paymentStatus: isUnpaid ? "unpaid" : "paid",
+        cashReceived: state.paymentMethod === "現金" ? (state.cashReceived || grandTotal) : (isUnpaid ? 0 : grandTotal),
         cashChange: state.paymentMethod === "現金" ? Math.max(0, (state.cashReceived || grandTotal) - grandTotal) : 0,
         note: document.getElementById("orderNoteInput").value.trim(),
         voided: false
@@ -1755,11 +1826,11 @@
       document.querySelectorAll("#orderDiscountBtns button").forEach((b) => b.classList.toggle("active", b.dataset.rate === "1"));
 
       renderAll();
-      alert(`✅ 結帳完成！
-單號：${order.id}
-付款方式：${order.paymentMethod}
-應收金額：$${order.total}${order.paymentMethod === "現金" ? `
-找零：$${order.cashChange}` : ""}`);
+      if (isUnpaid) {
+        alert(`⏳ 已建立未付訂單（已先扣減庫存）！\n單號：${order.id}\n待收金額：$${order.total}\n日後收款時可至「營運與排行報表」點擊「標記已付款」。`);
+      } else {
+        alert(`✅ 結帳完成！\n單號：${order.id}\n付款方式：${order.paymentMethod}\n應收金額：$${order.total}${order.paymentMethod === "現金" ? `\n找零：$${order.cashChange}` : ""}`);
+      }
     };
 
     // ==========================================
@@ -1875,13 +1946,29 @@
       });
     }
 
-    function renderReports() {
-      const orders = getFilteredOrders();
-      const validOrders = orders.filter((o) => !o.voided);
+    function isOrderUnpaid(o) {
+      return o.paymentStatus === "unpaid" || o.paymentMethod === "未付訂單";
+    }
 
+    function renderReports() {
+      const statusFilter = document.getElementById("reportPayStatusFilter")?.value || "all";
+      const allInRange = getFilteredOrders();
+      const orders = allInRange.filter((o) => {
+        if (statusFilter === "paid") return !isOrderUnpaid(o);
+        if (statusFilter === "unpaid") return isOrderUnpaid(o);
+        return true;
+      });
+      const validOrders = orders.filter((o) => !o.voided);
+      const allValidInRange = allInRange.filter((o) => !o.voided);
+
+      const paidOrders = allValidInRange.filter((o) => !isOrderUnpaid(o));
+      const unpaidOrders = allValidInRange.filter((o) => isOrderUnpaid(o));
+
+      const paidRevenue = paidOrders.reduce((s, o) => s + (o.total || 0), 0);
+      const unpaidRevenue = unpaidOrders.reduce((s, o) => s + (o.total || 0), 0);
       const totalRevenue = validOrders.reduce((s, o) => s + (o.total || 0), 0);
       const orderCount = validOrders.length;
-      const avgTicket = orderCount ? Math.round(totalRevenue / orderCount) : 0;
+      const avgTicket = paidOrders.length ? Math.round(paidRevenue / paidOrders.length) : 0;
 
       let giftCount = 0;
       let giftValue = 0;
@@ -1915,14 +2002,14 @@
 
       document.getElementById("kpiGrid").innerHTML = `
         <div class="kpi-card">
-          <div class="kpi-label">有效總營業額</div>
-          <div class="kpi-value">$${totalRevenue.toLocaleString()}</div>
-          <div class="kpi-sub">共 ${orderCount} 筆有效訂單</div>
+          <div class="kpi-label">已實收營業額</div>
+          <div class="kpi-value">$${paidRevenue.toLocaleString()}</div>
+          <div class="kpi-sub">已收款 ${paidOrders.length} 筆（客單價 $${avgTicket.toLocaleString()}）</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">平均客單價</div>
-          <div class="kpi-value">$${avgTicket.toLocaleString()}</div>
-          <div class="kpi-sub">已排除作廢訂單</div>
+        <div class="kpi-card" style="border-left: 4px solid var(--warning);">
+          <div class="kpi-label">⏳ 未付訂單待收總額</div>
+          <div class="kpi-value" style="color:var(--warning);">$${unpaidRevenue.toLocaleString()}</div>
+          <div class="kpi-sub">尚有 ${unpaidOrders.length} 筆未收款訂單</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">🎁 贈送原價總值</div>
@@ -1936,9 +2023,10 @@
         </div>
       `;
 
-      const payMap = { "現金": 0, "7-11銷售": 0, "銀行轉帳": 0, "LINE Pay": 0 };
+      const payMap = { "現金": 0, "7-11銷售": 0, "銀行轉帳": 0, "LINE Pay": 0, "未付訂單": 0 };
       validOrders.forEach((o) => {
-        payMap[o.paymentMethod] = (payMap[o.paymentMethod] || 0) + (o.total || 0);
+        const key = isOrderUnpaid(o) ? "未付訂單" : (o.paymentMethod || "現金");
+        payMap[key] = (payMap[key] || 0) + (o.total || 0);
       });
       document.getElementById("paymentChartArea").innerHTML = Object.entries(payMap)
         .map(([method, amt]) => {
@@ -2070,19 +2158,24 @@
               }
               const orderDiscText = orderDiscParts.length ? orderDiscParts.join("<br/>") : "-";
 
+              const unpaid = isOrderUnpaid(o);
+              const payBadge = unpaid
+                ? `<span class="badge badge-unpaid">⏳ 未付款</span>`
+                : `<span class="badge badge-paid">已付款</span><div style="margin-top:3px;font-weight:600;">${o.paymentMethod}</div>`;
+
               return `
-                <tr style="${o.voided ? "opacity:0.5;text-decoration:line-through;" : ""}">
-                  <td style="font-size:0.8rem;">${o.id}</td>
+                <tr style="${o.voided ? "opacity:0.5;text-decoration:line-through;" : unpaid ? "background:#fffbeb;" : ""}">
+                  <td style="font-size:0.8rem;">${o.id}${o.imported ? `<div class="badge" style="background:#e5e7eb;color:#374151;margin-top:2px;">匯入</div>` : ""}</td>
                   <td style="font-size:0.8rem;">${o.dateStr}</td>
-                  <td>${o.paymentMethod}</td>
+                  <td>${payBadge}</td>
                   <td style="min-width:250px;">${itemsHtml}${o.note ? `<div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">備註：${o.note}</div>` : ""}</td>
                   <td style="font-size:0.82rem;color:var(--accent);">${orderDiscText}</td>
-                  <td><strong style="font-size:0.96rem;">$${o.total}</strong></td>
+                  <td><strong style="font-size:0.96rem;color:${unpaid ? "var(--warning)" : "var(--primary)"};">$${o.total}</strong></td>
                   <td>
                     ${
                       o.voided
                         ? `<span style="color:var(--danger);font-weight:700;">已作廢</span>`
-                        : `<button type="button" class="btn-danger void-order-btn" data-id="${o.id}">作廢回補</button>`
+                        : `${unpaid ? `<button type="button" class="btn-pay-settle settle-order-btn" data-id="${o.id}">收款結清</button><br/>` : ""}<button type="button" class="btn-danger void-order-btn" data-id="${o.id}">作廢回補</button>`
                     }
                   </td>
                 </tr>
@@ -2109,25 +2202,82 @@
           renderAll();
         };
       });
+
+      document.querySelectorAll(".settle-order-btn").forEach((btn) => {
+        btn.onclick = () => openSettleModal(btn.dataset.id);
+      });
     }
+
+    // 未付訂單收款結清視窗邏輯
+    let settlingOrderId = null;
+    let selectedSettlePayMethod = "現金";
+
+    function openSettleModal(orderId) {
+      const order = state.orders.find((o) => o.id === orderId);
+      if (!order) return;
+      settlingOrderId = orderId;
+      selectedSettlePayMethod = "現金";
+      document.querySelectorAll("#settlePayMethods button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.pay === "現金");
+      });
+      document.getElementById("settleOrderInfo").innerHTML = `
+        <div><strong>訂單單號：</strong>${order.id}</div>
+        <div><strong>建立時間：</strong>${order.dateStr}</div>
+        <div><strong>應收金額：</strong><span style="color:var(--warning);font-weight:800;font-size:1.1rem;">$${order.total}</span></div>
+        ${order.note ? `<div><strong>備註：</strong>${order.note}</div>` : ""}
+      `;
+      document.getElementById("settleModal").classList.add("open");
+    }
+
+    document.getElementById("closeSettleModalBtn").onclick = () => {
+      document.getElementById("settleModal").classList.remove("open");
+      settlingOrderId = null;
+    };
+
+    document.querySelectorAll("#settlePayMethods button").forEach((btn) => {
+      btn.onclick = () => {
+        selectedSettlePayMethod = btn.dataset.pay;
+        document.querySelectorAll("#settlePayMethods button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      };
+    });
+
+    document.getElementById("confirmSettleBtn").onclick = async () => {
+      if (!settlingOrderId) return;
+      const order = state.orders.find((o) => o.id === settlingOrderId);
+      if (!order) return;
+
+      order.paymentStatus = "paid";
+      order.paymentMethod = selectedSettlePayMethod;
+      order.paidAt = new Date().toLocaleString("zh-TW", { hour12: false });
+      order.note = order.note ? `${order.note} (已於 ${order.paidAt} 收款)` : `已於 ${order.paidAt} 收款`;
+
+      await syncOrderToCloud(order, {});
+      document.getElementById("settleModal").classList.remove("open");
+      settlingOrderId = null;
+      renderAll();
+      alert(`✅ 訂單 ${order.id} 已完成收款（${selectedSettlePayMethod} $${order.total}）！`);
+    };
 
     document.getElementById("reportRangeSelect").onchange = (e) => {
       document.getElementById("customDateInputs").style.display = e.target.value === "custom" ? "inline-flex" : "none";
       renderReports();
     };
+    document.getElementById("reportPayStatusFilter").onchange = renderReports;
     document.getElementById("startDateInput").onchange = renderReports;
     document.getElementById("endDateInput").onchange = renderReports;
 
     document.getElementById("exportCsvBtn").onclick = () => {
       const orders = getFilteredOrders().filter((o) => !o.voided);
-      const headers = ["單號", "時間", "付款方式", "品項與折扣價明細", "贈送品項", "原價合計", "單品折扣/贈送折讓", "整單折讓", "實收總額", "備註"];
+      const headers = ["單號", "時間", "付款方式", "付款狀態", "品項與折扣價明細", "贈送品項", "原價合計", "單品折扣/贈送折讓", "整單折讓", "實收總額", "備註"];
       const rows = orders.map((o) => {
         const allItems = (o.items || []).map((i) => `${i.name}($${i.unitPrice})x${i.qty}`).join("; ");
         const giftItems = (o.items || []).filter((i) => i.mode === "gift").map((i) => `${i.name}x${i.qty}`).join("; ");
         const origSub = o.originalSubtotal ?? o.subtotal ?? 0;
         const itemSaved = o.itemPromoSaved ?? Math.max(0, origSub - (o.subtotal || 0));
         const orderDisc = (o.orderRateDiscountAmount || 0) + (o.manualAllowance || 0);
-        return [o.id, o.dateStr, o.paymentMethod, allItems, giftItems, origSub, itemSaved, orderDisc, o.total, o.note || ""];
+        const statusTxt = isOrderUnpaid(o) ? "未付款" : "已付款";
+        return [o.id, o.dateStr, o.paymentMethod, statusTxt, allItems, giftItems, origSub, itemSaved, orderDisc, o.total, o.note || ""];
       });
       const csvContent = "\uFEFF" + [headers, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -2135,6 +2285,213 @@
       a.href = URL.createObjectURL(blob);
       a.download = `WANTIT_POS_報表_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
+    };
+
+    // ==========================================
+    // 6.5 匯入歷史訂單資訊（CSV / JSON）
+    // ==========================================
+    document.getElementById("openImportOrderModalBtn").onclick = () => {
+      document.getElementById("importOrderModal").classList.add("open");
+    };
+    document.getElementById("closeImportOrderModalBtn").onclick = () => {
+      document.getElementById("importOrderModal").classList.remove("open");
+    };
+
+    document.getElementById("downloadOrderTemplateBtn").onclick = () => {
+      const sampleHeaders = ["單號", "時間", "付款方式", "付款狀態", "品項明細", "實收總額", "備註"];
+      const sampleRows = [
+        ["HIST-20261201-001", "2026/12/01 14:20:00", "現金", "已付款", "茉荔光影 咖啡豆 (半磅)x1; 單品手沖咖啡 (冰/熱)x2", "740", "門市歷史紀錄"],
+        ["HIST-20261205-002", "2026/12/05 16:45:00", "未付訂單", "未付款", "露西藝伎 咖啡豆 (100g)x1; 陶甕烘焙 WW180 腰果 (罐)x1", "930", "王小姐預訂待取貨付款"]
+      ];
+      const csvText = "\uFEFF" + [sampleHeaders, ...sampleRows].map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "WANTIT_歷史訂單匯入範本.csv";
+      a.click();
+    };
+
+    function parseCsvLine(line) {
+      const result = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === "," && !inQuotes) {
+          result.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
+    function parseItemsFromText(itemsStr, fallbackTotal) {
+      if (!itemsStr) {
+        return [{
+          key: "hist_custom",
+          id: "hist_custom",
+          name: "歷史匯入品項",
+          category: "歷史匯入",
+          basePrice: fallbackTotal,
+          unitPrice: fallbackTotal,
+          mode: "normal",
+          discountRate: 1,
+          qty: 1
+        }];
+      }
+      const parts = itemsStr.split(/[;、]/).map((s) => s.trim()).filter(Boolean);
+      const parsedItems = parts.map((part, idx) => {
+        // 支援格式: "商品名稱($480)x2" 或 "商品名稱 x2" 或 "商品名稱x2"
+        const match = part.match(/^(.+?)(?:\(\$?(\d+)\))?\s*[xX×*]\s*(\d+)$/);
+        let name = part;
+        let explicitPrice = null;
+        let qty = 1;
+        if (match) {
+          name = match[1].trim();
+          if (match[2]) explicitPrice = Number(match[2]);
+          qty = Math.max(1, parseInt(match[3], 10) || 1);
+        }
+        const matchedProd = state.products.find((p) => p.name === name || p.name.includes(name) || name.includes(p.name));
+        const unitPrice = explicitPrice !== null ? explicitPrice : (matchedProd ? matchedProd.price : (parts.length === 1 ? Math.round(fallbackTotal / qty) : 0));
+        return {
+          key: (matchedProd ? matchedProd.id : "hist_" + idx) + "_normal",
+          id: matchedProd ? matchedProd.id : "hist_" + idx,
+          name,
+          category: matchedProd ? matchedProd.category : "歷史匯入",
+          basePrice: matchedProd ? matchedProd.price : unitPrice,
+          unitPrice,
+          mode: "normal",
+          discountRate: 1,
+          qty
+        };
+      });
+      return parsedItems;
+    }
+
+    document.getElementById("importHistoricalOrderInput").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const content = ev.target.result;
+          let importedCount = 0;
+          let skippedCount = 0;
+          const existingIds = new Set(state.orders.map((o) => o.id));
+          const newOrders = [];
+
+          if (file.name.toLowerCase().endsWith(".json")) {
+            const parsed = JSON.parse(content);
+            const list = Array.isArray(parsed) ? parsed : (parsed.orders || []);
+            list.forEach((raw, idx) => {
+              if (!raw || typeof raw !== "object") return;
+              const oid = String(raw.id || `HIST-JSON-${Date.now()}-${idx}`);
+              if (existingIds.has(oid)) {
+                skippedCount++;
+                return;
+              }
+              const isUnpaid = raw.paymentStatus === "unpaid" || raw.paymentMethod === "未付訂單";
+              newOrders.push({
+                ...raw,
+                id: oid,
+                timestamp: Number(raw.timestamp) || (Date.parse(raw.dateStr) || Date.now()),
+                dateStr: raw.dateStr || new Date().toLocaleString("zh-TW", { hour12: false }),
+                paymentMethod: raw.paymentMethod || (isUnpaid ? "未付訂單" : "現金"),
+                paymentStatus: isUnpaid ? "unpaid" : "paid",
+                total: Number(raw.total) || 0,
+                voided: Boolean(raw.voided),
+                imported: true
+              });
+              existingIds.add(oid);
+              importedCount++;
+            });
+          } else {
+            // 解析 CSV
+            const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+            if (lines.length < 2) throw new Error("CSV 檔案內容為空");
+            const headers = parseCsvLine(lines[0]);
+
+            const idxId = headers.findIndex((h) => h.includes("單號"));
+            const idxTime = headers.findIndex((h) => h.includes("時間") || h.includes("日期"));
+            const idxPay = headers.findIndex((h) => h.includes("付款方式"));
+            const idxStatus = headers.findIndex((h) => h.includes("付款狀態") || h.includes("狀態"));
+            const idxItems = headers.findIndex((h) => h.includes("品項"));
+            const idxTotal = headers.findIndex((h) => h.includes("實收") || h.includes("總額") || h.includes("金額"));
+            const idxNote = headers.findIndex((h) => h.includes("備註"));
+
+            for (let i = 1; i < lines.length; i++) {
+              const cols = parseCsvLine(lines[i]);
+              if (!cols.length || cols.every((c) => !c)) continue;
+
+              const rawId = idxId >= 0 && cols[idxId] ? cols[idxId] : `HIST-${Date.now()}-${i}`;
+              if (existingIds.has(rawId)) {
+                skippedCount++;
+                continue;
+              }
+
+              const dateStr = idxTime >= 0 && cols[idxTime] ? cols[idxTime] : new Date().toLocaleString("zh-TW", { hour12: false });
+              const parsedTs = Date.parse(dateStr.replace(/-/g, "/")) || Date.now();
+              const payMethod = idxPay >= 0 && cols[idxPay] ? cols[idxPay] : "現金";
+              const statusRaw = idxStatus >= 0 && cols[idxStatus] ? cols[idxStatus] : "";
+              const isUnpaid = statusRaw.includes("未付") || payMethod.includes("未付");
+              const totalAmt = idxTotal >= 0 ? (Number(String(cols[idxTotal]).replace(/[^0-9.-]/g, "")) || 0) : 0;
+              const itemsRaw = idxItems >= 0 ? cols[idxItems] : "";
+              const noteRaw = idxNote >= 0 ? cols[idxNote] : "";
+              const parsedItems = parseItemsFromText(itemsRaw, totalAmt);
+              const calcSub = parsedItems.reduce((s, it) => s + it.unitPrice * it.qty, 0);
+
+              newOrders.push({
+                id: rawId,
+                timestamp: parsedTs,
+                dateStr,
+                items: parsedItems,
+                originalSubtotal: Math.max(calcSub, totalAmt),
+                itemPromoSaved: 0,
+                subtotal: Math.max(calcSub, totalAmt),
+                orderDiscountRate: 1,
+                orderRateDiscountAmount: 0,
+                manualAllowance: Math.max(0, calcSub - totalAmt),
+                total: totalAmt,
+                paymentMethod: isUnpaid ? "未付訂單" : payMethod,
+                paymentStatus: isUnpaid ? "unpaid" : "paid",
+                cashReceived: isUnpaid ? 0 : totalAmt,
+                cashChange: 0,
+                note: noteRaw,
+                voided: false,
+                imported: true
+              });
+              existingIds.add(rawId);
+              importedCount++;
+            }
+          }
+
+          if (importedCount > 0) {
+            state.orders = [...newOrders, ...state.orders].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            saveLocalOrders();
+            for (const ord of newOrders) {
+              await syncOrderToCloud(ord, {});
+            }
+            renderAll();
+          }
+
+          document.getElementById("importOrderModal").classList.remove("open");
+          e.target.value = "";
+          alert(`✅ 歷史訂單匯入完成！\n成功匯入：${importedCount} 筆\n略過重複單號：${skippedCount} 筆`);
+        } catch (err) {
+          alert("❌ 匯入失敗，請確認檔案格式是否正確：" + err.message);
+        }
+      };
+      reader.readAsText(file);
     };
 
     // ==========================================
