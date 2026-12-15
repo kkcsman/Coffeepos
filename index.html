@@ -893,13 +893,7 @@
           </div>
           <div class="form-group">
             <label>分類</label>
-            <input type="text" id="newProdCat" list="catSuggestions" value="精品咖啡豆" />
-            <datalist id="catSuggestions">
-              <option value="精品咖啡豆"></option>
-              <option value="濾掛咖啡包"></option>
-              <option value="現煮特調飲品"></option>
-              <option value="手工烘焙點心"></option>
-            </datalist>
+            <select id="newProdCat"></select>
           </div>
           <div class="form-group">
             <label>單價 ($) *</label>
@@ -1160,6 +1154,21 @@
       { id: "p_09", name: "甘漬紅妍 番茄冷萃特調", category: "現煮特調飲品", price: 160, stock: 30, allowGift: true, allowDiscount: true, discountRate: 0.85 },
       { id: "p_10", name: "陶甕烘焙 WW180 腰果 (罐)", category: "手工烘焙點心", price: 280, stock: 30, allowGift: true, allowDiscount: true, discountRate: 0.9 }
     ];
+
+    const BASE_CATEGORIES = ["精品咖啡豆", "濾掛咖啡包", "現煮特調飲品", "手工烘焙點心", "周邊器具禮盒", "其他商品"];
+
+    function getAvailableCategories() {
+      const dynamicCats = state.products.map((p) => p.category).filter(Boolean);
+      return [...new Set([...BASE_CATEGORIES, ...dynamicCats])];
+    }
+
+    function renderCategorySelectOptions(selectedVal) {
+      const cats = getAvailableCategories();
+      const opts = cats
+        .map((c) => `<option value="${c}" ${c === selectedVal ? "selected" : ""}>${c}</option>`)
+        .join("");
+      return opts + `<option value="__NEW__">＋ 新增自訂分類...</option>`;
+    }
 
     // ==========================================
     // 2. 狀態管理與舊資料欄位自動相容
@@ -1836,12 +1845,29 @@
     // ==========================================
     // 5. 後台商品與庫存管理
     // ==========================================
+    document.getElementById("newProdCat").onchange = (e) => {
+      if (e.target.value === "__NEW__") {
+        const customCat = prompt("請輸入新的商品分類名稱：");
+        if (customCat && customCat.trim()) {
+          const cleanCat = customCat.trim();
+          const opt = document.createElement("option");
+          opt.value = cleanCat;
+          opt.textContent = cleanCat;
+          e.target.insertBefore(opt, e.target.lastElementChild);
+          e.target.value = cleanCat;
+        } else {
+          e.target.value = getAvailableCategories()[0];
+        }
+      }
+    };
+
     document.getElementById("addProductForm").onsubmit = async (e) => {
       e.preventDefault();
+      const selectedCat = document.getElementById("newProdCat").value;
       const prod = normalizeProduct({
         id: "p_" + Date.now(),
         name: document.getElementById("newProdName").value.trim(),
-        category: document.getElementById("newProdCat").value.trim() || "其他商品",
+        category: selectedCat && selectedCat !== "__NEW__" ? selectedCat : "其他商品",
         price: Number(document.getElementById("newProdPrice").value) || 0,
         stock: Number(document.getElementById("newProdStock").value) || 0,
         discountRate: Number(document.getElementById("newProdDiscountRate").value) || 0.85,
@@ -1856,12 +1882,22 @@
     };
 
     function renderInventoryTable() {
+      const newCatSelect = document.getElementById("newProdCat");
+      if (newCatSelect) {
+        const prevVal = newCatSelect.value && newCatSelect.value !== "__NEW__" ? newCatSelect.value : getAvailableCategories()[0];
+        newCatSelect.innerHTML = renderCategorySelectOptions(prevVal);
+      }
+
       const tbody = document.getElementById("inventoryTableBody");
       tbody.innerHTML = state.products
         .map(
           (p) => `
           <tr>
-            <td><input type="text" class="inline-edit" style="width:110px;" value="${p.category}" data-id="${p.id}" data-field="category" /></td>
+            <td>
+              <select class="inline-edit" style="width:135px;cursor:pointer;" data-id="${p.id}" data-field="category">
+                ${renderCategorySelectOptions(p.category)}
+              </select>
+            </td>
             <td><input type="text" class="inline-edit" style="width:185px;font-weight:600;" value="${p.name}" data-id="${p.id}" data-field="name" /></td>
             <td><input type="number" class="inline-edit" style="width:80px;" min="0" value="${p.price}" data-id="${p.id}" data-field="price" /></td>
             <td>
@@ -1883,11 +1919,23 @@
         )
         .join("");
 
-      tbody.querySelectorAll("input[data-field]").forEach((el) => {
+      tbody.querySelectorAll("input[data-field], select[data-field]").forEach((el) => {
         el.onchange = async () => {
           const prod = state.products.find((p) => p.id === el.dataset.id);
           if (!prod) return;
           const field = el.dataset.field;
+
+          if (field === "category" && el.value === "__NEW__") {
+            const customCat = prompt("請輸入新的商品分類名稱：");
+            if (customCat && customCat.trim()) {
+              prod.category = customCat.trim();
+            }
+            renderInventoryTable();
+            await syncProductToCloud(prod);
+            renderPosProducts();
+            return;
+          }
+
           if (el.type === "checkbox") prod[field] = el.checked;
           else if (el.type === "number") prod[field] = Number(el.value) || 0;
           else prod[field] = el.value.trim() || prod[field];
