@@ -36,6 +36,81 @@
       line-height: 1.5;
     }
 
+    /* Login Lock Overlay */
+    #authOverlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(145deg, #2b1e18 0%, #3b2a22 55%, #4d372c 100%);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #authOverlay.unlocked {
+      display: none;
+    }
+    .auth-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      max-width: 400px;
+      width: 100%;
+      padding: 28px 24px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+    .auth-card h2 {
+      margin: 0 0 6px 0;
+      font-family: "Noto Serif TC", serif;
+      color: var(--primary);
+      font-size: 1.3rem;
+    }
+    .auth-card p {
+      margin: 0 0 18px 0;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+    .auth-field {
+      text-align: left;
+      margin-bottom: 12px;
+    }
+    .auth-field label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: var(--text);
+    }
+    .auth-field input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    .auth-error {
+      color: var(--danger);
+      font-size: 0.82rem;
+      margin-bottom: 10px;
+      min-height: 18px;
+      text-align: left;
+    }
+    .btn-lock-header {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fcfbf8;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-lock-header:hover {
+      background: rgba(255, 255, 255, 0.26);
+    }
+
     /* Header */
     header {
       background: var(--primary);
@@ -740,12 +815,41 @@
       overflow-x: auto;
     }
   </style>
+  <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#3b2a22" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
 </head>
 <body>
+  <!-- FULLSCREEN AUTH LOCK OVERLAY -->
+  <div id="authOverlay">
+    <div class="auth-card">
+      <div style="font-size:2.2rem;margin-bottom:6px;">☕</div>
+      <h2>丸義咖啡 WANTIT COFFEE</h2>
+      <p>內部收銀與庫存管理系統 · 請登入解鎖</p>
+      <form id="authLoginForm">
+        <div class="auth-field">
+          <label>店長帳號 (Email)</label>
+          <input type="email" id="loginEmailInput" required placeholder="請輸入 Firebase 註冊 Email" autocomplete="username" />
+        </div>
+        <div class="auth-field">
+          <label>登入密碼</label>
+          <input type="password" id="loginPassInput" required placeholder="請輸入密碼" autocomplete="current-password" />
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:0.82rem;color:var(--text-muted);">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="rememberDeviceCheck" checked /> 記住此店內裝置（支援離線解鎖）
+          </label>
+        </div>
+        <div class="auth-error" id="authErrorMsg"></div>
+        <button type="submit" class="btn-primary" id="authSubmitBtn" style="padding:11px;">登入並開啟 POS</button>
+      </form>
+      <div style="margin-top:14px;font-size:0.76rem;color:var(--text-muted);line-height:1.45;">
+        ※ 首次使用請先至 Firebase Console → <strong>Authentication</strong> 啟用「電子郵件/密碼」並新增店長帳號。
+      </div>
+    </div>
+  </div>
   <header>
     <div class="brand">
       <h1>☕ 丸義咖啡 WANTIT COFFEE</h1>
@@ -758,9 +862,12 @@
       <button data-tab="reports">營運與排行報表</button>
     </nav>
 
-    <div class="status-pill" id="statusPill" title="點擊查看雲端連線診斷與設定">
-      <span class="status-dot" id="statusDot"></span>
-      <span class="status-text" id="statusText">正在檢查雲端連線 (5秒逾時保護)...</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="status-pill" id="statusPill" title="點擊查看雲端連線診斷與設定">
+        <span class="status-dot" id="statusDot"></span>
+        <span class="status-text" id="statusText">正在檢查雲端連線 (5秒逾時保護)...</span>
+      </div>
+      <button type="button" class="btn-lock-header" id="lockPosBtn" title="鎖定畫面 / 登出">🔒 鎖定</button>
     </div>
   </header>
 
@@ -1057,14 +1164,14 @@
         <button class="btn-secondary" id="resetDefaultProductsBtn">重設丸義預設商品清單</button>
       </div>
       <div style="font-size:0.84rem;color:var(--text-muted);">
-        <strong>若狀態顯示 <code>PERMISSION_DENIED</code>（權限被拒）或持續逾時：</strong><br />
-        請前往 Firebase Console → <code>wantit-pos</code> → <strong>Realtime Database → 規則 (Rules)</strong>，確認規則已發布為允許 <code>wantit_pos</code> 讀寫：
+        <strong>建議將 Firebase Realtime Database 規則設為「僅限已登入帳號可讀寫」以確保資料隱私：</strong><br />
+        前往 Firebase Console → <code>wantit-pos</code> → <strong>Realtime Database → 規則 (Rules)</strong> 發布：
       </div>
       <pre class="code-snippet">{
   "rules": {
     "wantit_pos": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null"
     }
   }
 }</pre>
@@ -1124,6 +1231,12 @@
       set,
       runTransaction
     } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      onAuthStateChanged,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 
     // ==========================================
     // 1. Firebase 獨立專案設定 (wantit-pos)
@@ -1297,8 +1410,7 @@
 
       try {
         if (!db) {
-          const app = initializeApp(firebaseConfig);
-          db = getDatabase(app);
+          db = getDatabase(firebaseApp);
         }
 
         const connectedRef = ref(db, ".info/connected");
@@ -2749,9 +2861,111 @@
       });
     }
 
-    loadLocalState();
-    renderAll();
-    initFirebaseWithGuard();
+    // ==========================================
+    // 8. 帳號密碼登入保護與離線快取解鎖機制
+    // ==========================================
+    const LS_AUTH_CACHE_KEY = "wantit_pos_auth_session_v1";
+    const firebaseApp = initializeApp(firebaseConfig);
+    db = getDatabase(firebaseApp);
+    const auth = getAuth(firebaseApp);
+    let posStarted = false;
+
+    function unlockPosSystem(userEmail) {
+      document.getElementById("authOverlay").classList.add("unlocked");
+      if (!posStarted) {
+        posStarted = true;
+        loadLocalState();
+        renderAll();
+        initFirebaseWithGuard();
+      } else {
+        initFirebaseWithGuard();
+      }
+    }
+
+    // 檢查是否有「記住此裝置」的已驗證紀錄（確保沒網路時也能直接解鎖使用）
+    const cachedAuth = (() => {
+      try {
+        return JSON.parse(localStorage.getItem(LS_AUTH_CACHE_KEY) || "null");
+      } catch (e) {
+        return null;
+      }
+    })();
+
+    if (cachedAuth && cachedAuth.email) {
+      document.getElementById("loginEmailInput").value = cachedAuth.email;
+      if (cachedAuth.remember) {
+        unlockPosSystem(cachedAuth.email);
+      }
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        unlockPosSystem(user.email);
+      } else if (!navigator.onLine && cachedAuth && cachedAuth.remember) {
+        // 離線狀態且曾勾選記住裝置，維持解鎖可離線收銀
+        unlockPosSystem(cachedAuth.email);
+      }
+    });
+
+    document.getElementById("authLoginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("loginEmailInput").value.trim();
+      const pass = document.getElementById("loginPassInput").value;
+      const remember = document.getElementById("rememberDeviceCheck").checked;
+      const errEl = document.getElementById("authErrorMsg");
+      const btn = document.getElementById("authSubmitBtn");
+
+      errEl.textContent = "";
+      btn.disabled = true;
+      btn.textContent = "驗證中...";
+
+      // 若完全無網路，比對本機快取憑證雜湊
+      if (!navigator.onLine) {
+        if (cachedAuth && cachedAuth.email === email && cachedAuth.passHash === btoa(encodeURIComponent(pass))) {
+          unlockPosSystem(email);
+        } else {
+          errEl.textContent = "目前為離線狀態，無法驗證新帳號；請連網後再登入一次。";
+        }
+        btn.disabled = false;
+        btn.textContent = "登入並開啟 POS";
+        return;
+      }
+
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        if (remember) {
+          localStorage.setItem(
+            LS_AUTH_CACHE_KEY,
+            JSON.stringify({ email, passHash: btoa(encodeURIComponent(pass)), remember: true })
+          );
+        } else {
+          localStorage.removeItem(LS_AUTH_CACHE_KEY);
+        }
+        document.getElementById("loginPassInput").value = "";
+        unlockPosSystem(email);
+      } catch (err) {
+        console.error("Login failed:", err);
+        if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
+          errEl.textContent = "帳號或密碼錯誤，請重新輸入。";
+        } else if (err.code === "auth/operation-not-allowed") {
+          errEl.textContent = "尚未在 Firebase Authentication 啟用「電子郵件/密碼」登入功能。";
+        } else {
+          errEl.textContent = `登入失敗 (${err.code || "ERROR"})：${err.message}`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "登入並開啟 POS";
+      }
+    };
+
+    document.getElementById("lockPosBtn").onclick = async () => {
+      if (!confirm("確定要鎖定並登出 POS 系統嗎？")) return;
+      localStorage.removeItem(LS_AUTH_CACHE_KEY);
+      try {
+        await signOut(auth);
+      } catch (e) {}
+      document.getElementById("authOverlay").classList.remove("unlocked");
+    };
   </script>
 </body>
 </html>
