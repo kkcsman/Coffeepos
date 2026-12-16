@@ -1082,7 +1082,14 @@
           </div>
         </form>
 
-        <h2 style="margin:0 0 10px 0;font-family:'Noto Serif TC',serif;font-size:1.12rem;">商品與庫存管理（修改名稱、單價與輸入設定庫存）</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px 0;">
+          <h2 style="margin:0;font-family:'Noto Serif TC',serif;font-size:1.12rem;">商品與庫存管理（修改名稱、單價與輸入設定庫存）</h2>
+          <span id="inventoryCountBadge" style="font-size:0.84rem;color:var(--text-muted);font-weight:600;"></span>
+        </div>
+        <div class="toolbar" style="margin-bottom:12px;">
+          <div class="cat-pills" id="invCatPills"></div>
+          <input type="text" class="search-input" id="invSearchInput" placeholder="搜尋管理商品名稱..." />
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1348,6 +1355,8 @@
       cart: [],
       selectedCategory: "全部",
       searchQuery: "",
+      inventoryCategory: "全部",
+      inventorySearchQuery: "",
       isSortMode: false,
       orderDiscountRate: 1,
       manualAllowance: 0,
@@ -2145,6 +2154,11 @@
       alert(`已新增商品「${prod.name}」`);
     };
 
+    document.getElementById("invSearchInput").oninput = (e) => {
+      state.inventorySearchQuery = e.target.value;
+      renderInventoryTable();
+    };
+
     function renderInventoryTable() {
       const newCatSelect = document.getElementById("newProdCat");
       if (newCatSelect) {
@@ -2152,8 +2166,46 @@
         newCatSelect.innerHTML = renderCategorySelectOptions(prevVal);
       }
 
+      // 渲染後台商品管理的類別篩選按鈕
+      const invCats = ["全部", ...new Set(state.products.map((p) => p.category).filter(Boolean))];
+      if (!invCats.includes(state.inventoryCategory)) {
+        state.inventoryCategory = "全部";
+      }
+      const invCatPills = document.getElementById("invCatPills");
+      if (invCatPills) {
+        invCatPills.innerHTML = invCats
+          .map((c) => {
+            const count = c === "全部" ? state.products.length : state.products.filter((p) => p.category === c).length;
+            return `<button type="button" class="cat-pill ${state.inventoryCategory === c ? "active" : ""}" data-cat="${c}">${c} (${count})</button>`;
+          })
+          .join("");
+
+        invCatPills.querySelectorAll("button").forEach((btn) => {
+          btn.onclick = () => {
+            state.inventoryCategory = btn.dataset.cat;
+            renderInventoryTable();
+          };
+        });
+      }
+
+      const filteredProducts = state.products.filter((p) => {
+        const matchCat = state.inventoryCategory === "全部" || p.category === state.inventoryCategory;
+        const matchSearch = p.name.toLowerCase().includes((state.inventorySearchQuery || "").toLowerCase());
+        return matchCat && matchSearch;
+      });
+
+      const countBadge = document.getElementById("inventoryCountBadge");
+      if (countBadge) {
+        countBadge.textContent = `顯示 ${filteredProducts.length} / 共 ${state.products.length} 項商品`;
+      }
+
       const tbody = document.getElementById("inventoryTableBody");
-      tbody.innerHTML = state.products
+      if (!filteredProducts.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted);">此類別或搜尋條件下尚無商品</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filteredProducts
         .map(
           (p) => `
           <tr>
@@ -2205,6 +2257,7 @@
           else prod[field] = el.value.trim() || prod[field];
 
           await syncProductToCloud(prod);
+          if (field === "category") renderInventoryTable();
           renderPosProducts();
         };
       });
