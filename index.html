@@ -271,6 +271,58 @@
       min-width: 200px;
     }
 
+    /* Sort / Reorder Mode */
+    .product-card.sort-mode {
+      border: 2px dashed var(--accent);
+      cursor: grab;
+      user-select: none;
+    }
+    .product-card.sort-mode:active {
+      cursor: grabbing;
+    }
+    .product-card.drag-over {
+      border: 2px solid var(--primary);
+      background: var(--accent-soft);
+      transform: scale(1.02);
+    }
+    .sort-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--accent-soft);
+      border-bottom: 1px solid var(--border);
+      padding: 5px 8px;
+      gap: 4px;
+    }
+    .sort-bar button {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--primary);
+      cursor: pointer;
+    }
+    .sort-bar button:hover:not(:disabled) {
+      background: var(--primary);
+      color: #fff;
+    }
+    .sort-bar button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .sort-order-tag {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .btn-sort-toggle.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
     /* Product Grid */
     .product-grid {
       display: grid;
@@ -878,7 +930,10 @@
         <div class="card">
           <div class="toolbar">
             <div class="cat-pills" id="catPills"></div>
-            <input type="text" class="search-input" id="searchInput" placeholder="搜尋商品名稱..." />
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="btn-secondary btn-sort-toggle" id="toggleSortModeBtn" title="開啟後可拖曳或點擊前後移動商品順序">↕️ 調整順序</button>
+              <input type="text" class="search-input" id="searchInput" placeholder="搜尋商品名稱..." />
+            </div>
           </div>
           <div class="product-grid" id="productGrid"></div>
         </div>
@@ -1293,6 +1348,7 @@
       cart: [],
       selectedCategory: "全部",
       searchQuery: "",
+      isSortMode: false,
       orderDiscountRate: 1,
       manualAllowance: 0,
       paymentMethod: "現金",
@@ -1319,16 +1375,19 @@
         stock: Number(raw.stock) || 0,
         allowGift: raw.allowGift !== undefined ? Boolean(raw.allowGift) : true,
         allowDiscount: raw.allowDiscount !== undefined ? Boolean(raw.allowDiscount) : true,
-        discountRate: Number(raw.discountRate) > 0 && Number(raw.discountRate) < 1 ? Number(raw.discountRate) : 0.9
+        discountRate: Number(raw.discountRate) > 0 && Number(raw.discountRate) < 1 ? Number(raw.discountRate) : 0.9,
+        sortOrder: raw.sortOrder !== undefined && raw.sortOrder !== null ? Number(raw.sortOrder) : 9999
       };
     }
 
     function normalizeProductCollection(data) {
       if (!data) return [];
       const list = Array.isArray(data)
-        ? data.map((item, idx) => normalizeProduct(item, "p_" + idx))
-        : Object.entries(data).map(([key, item]) => normalizeProduct(item, key));
-      return list.filter(Boolean);
+        ? data.map((item, idx) => normalizeProduct({ ...item, sortOrder: item?.sortOrder ?? idx }, "p_" + idx))
+        : Object.entries(data).map(([key, item], idx) => normalizeProduct({ ...item, sortOrder: item?.sortOrder ?? idx }, key));
+      return list
+        .filter(Boolean)
+        .sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
     }
 
     function normalizeOrderCollection(data) {
@@ -1673,6 +1732,43 @@
       };
     }
 
+    async function persistAllProductsOrder() {
+      state.products.forEach((p, idx) => {
+        p.sortOrder = idx;
+      });
+      saveLocalProducts();
+      renderInventoryTable();
+      if (db && state.cloudStatus === "online") {
+        const prodMap = {};
+        state.products.forEach((p) => { prodMap[p.id] = p; });
+        try {
+          await set(ref(db, `${DB_ROOT}/products`), prodMap);
+        } catch (e) {
+          console.warn("同步排序失敗，已保留本地順序:", e);
+        }
+      }
+    }
+
+    async function moveProductRelative(sourceId, targetId) {
+      if (!sourceId || !targetId || sourceId === targetId) return;
+      const fromIdx = state.products.findIndex((p) => p.id === sourceId);
+      const toIdx = state.products.findIndex((p) => p.id === targetId);
+      if (fromIdx < 0 || toIdx < 0) return;
+
+      const [moved] = state.products.splice(fromIdx, 1);
+      state.products.splice(toIdx, 0, moved);
+      renderPosProducts();
+      await persistAllProductsOrder();
+    }
+
+    document.getElementById("toggleSortModeBtn").onclick = () => {
+      state.isSortMode = !state.isSortMode;
+      const btn = document.getElementById("toggleSortModeBtn");
+      btn.classList.toggle("active", state.isSortMode);
+      btn.textContent = state.isSortMode ? "✅ 完成排序" : "↕️ 調整順序";
+      renderPosProducts();
+    };
+
     function renderPosProducts() {
       const cats = ["全部", ...new Set(state.products.map((p) => p.category))];
       const catPills = document.getElementById("catPills");
@@ -1703,13 +1799,28 @@
       }
 
       grid.innerHTML = filtered
-        .map((p) => {
+        .map((p, idx) => {
           const outOfStock = p.stock <= 0;
           const selectedQty = getCartReservedQty(p.id);
           const discLabel = formatDiscountLabel(p.discountRate);
+          const prevProdId = idx > 0 ? filtered[idx - 1].id : "";
+          const nextProdId = idx < filtered.length - 1 ? filtered[idx + 1].id : "";
+
           return `
-            <div class="product-card ${outOfStock ? "out-of-stock" : ""} ${selectedQty > 0 ? "selected" : ""}">
-              ${selectedQty > 0 ? `<div class="selected-qty-badge">已選 ${selectedQty}</div>` : ""}
+            <div class="product-card ${outOfStock ? "out-of-stock" : ""} ${selectedQty > 0 && !state.isSortMode ? "selected" : ""} ${state.isSortMode ? "sort-mode" : ""}"
+                 data-id="${p.id}"
+                 ${state.isSortMode ? 'draggable="true"' : ""}>
+              ${
+                state.isSortMode
+                  ? `<div class="sort-bar">
+                      <button type="button" class="move-btn" data-src="${p.id}" data-dst="${prevProdId}" ${!prevProdId ? "disabled" : ""}>◀ 前移</button>
+                      <span class="sort-order-tag">#${idx + 1}</span>
+                      <button type="button" class="move-btn" data-src="${p.id}" data-dst="${nextProdId}" ${!nextProdId ? "disabled" : ""}>後移 ▶</button>
+                    </div>`
+                  : selectedQty > 0
+                  ? `<div class="selected-qty-badge">已選 ${selectedQty}</div>`
+                  : ""
+              }
               <div class="product-main-btn" data-id="${p.id}">
                 <div>
                   <div class="product-cat">${p.category}</div>
@@ -1721,23 +1832,62 @@
                 </div>
               </div>
               <div class="product-actions">
-                <button type="button" class="btn-gift" data-id="${p.id}" data-mode="gift" ${!p.allowGift || outOfStock ? "disabled" : ""}>🎁 贈送</button>
-                <button type="button" class="btn-disc" data-id="${p.id}" data-mode="discount" ${!p.allowDiscount || outOfStock ? "disabled" : ""}>🏷️ ${discLabel}</button>
+                <button type="button" class="btn-gift" data-id="${p.id}" data-mode="gift" ${!p.allowGift || outOfStock || state.isSortMode ? "disabled" : ""}>🎁 贈送</button>
+                <button type="button" class="btn-disc" data-id="${p.id}" data-mode="discount" ${!p.allowDiscount || outOfStock || state.isSortMode ? "disabled" : ""}>🏷️ ${discLabel}</button>
               </div>
             </div>
           `;
         })
         .join("");
 
-      grid.querySelectorAll(".product-main-btn").forEach((el) => {
-        el.onclick = () => addToCart(el.dataset.id, "normal");
-      });
-      grid.querySelectorAll(".product-actions button").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          addToCart(btn.dataset.id, btn.dataset.mode);
-        };
-      });
+      if (state.isSortMode) {
+        let draggedId = null;
+        grid.querySelectorAll(".product-card").forEach((card) => {
+          card.addEventListener("dragstart", (e) => {
+            draggedId = card.dataset.id;
+            e.dataTransfer.effectAllowed = "move";
+            card.style.opacity = "0.55";
+          });
+          card.addEventListener("dragend", () => {
+            card.style.opacity = "1";
+            grid.querySelectorAll(".product-card").forEach((c) => c.classList.remove("drag-over"));
+          });
+          card.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            if (card.dataset.id !== draggedId) {
+              card.classList.add("drag-over");
+            }
+          });
+          card.addEventListener("dragleave", () => {
+            card.classList.remove("drag-over");
+          });
+          card.addEventListener("drop", async (e) => {
+            e.preventDefault();
+            card.classList.remove("drag-over");
+            const targetId = card.dataset.id;
+            if (draggedId && targetId && draggedId !== targetId) {
+              await moveProductRelative(draggedId, targetId);
+            }
+          });
+        });
+
+        grid.querySelectorAll(".move-btn").forEach((btn) => {
+          btn.onclick = async (e) => {
+            e.stopPropagation();
+            await moveProductRelative(btn.dataset.src, btn.dataset.dst);
+          };
+        });
+      } else {
+        grid.querySelectorAll(".product-main-btn").forEach((el) => {
+          el.onclick = () => addToCart(el.dataset.id, "normal");
+        });
+        grid.querySelectorAll(".product-actions button").forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            addToCart(btn.dataset.id, btn.dataset.mode);
+          };
+        });
+      }
     }
 
     function renderCart() {
@@ -1985,7 +2135,8 @@
         stock: Number(document.getElementById("newProdStock").value) || 0,
         discountRate: Number(document.getElementById("newProdDiscountRate").value) || 0.9,
         allowGift: document.getElementById("newProdAllowGift").checked,
-        allowDiscount: document.getElementById("newProdAllowDiscount").checked
+        allowDiscount: document.getElementById("newProdAllowDiscount").checked,
+        sortOrder: state.products.length
       });
       state.products.push(prod);
       await syncProductToCloud(prod);
