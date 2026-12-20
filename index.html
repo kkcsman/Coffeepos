@@ -111,6 +111,87 @@
       background: rgba(255, 255, 255, 0.26);
     }
 
+    /* Three-tier Font Size Scaling & Overflow Guard */
+    body.font-sm { font-size: 14px; }
+    body.font-md { font-size: 16px; }
+    body.font-lg { font-size: 18.5px; }
+
+    body.font-sm .product-name { font-size: 0.92rem; }
+    body.font-md .product-name { font-size: 0.98rem; }
+    body.font-lg .product-name { font-size: 1.06rem; }
+
+    body.font-sm table { font-size: 0.84rem; }
+    body.font-md table { font-size: 0.88rem; }
+    body.font-lg table { font-size: 0.96rem; }
+
+    /* Prevent text from overflowing buttons, pills, inputs, cards, and modals */
+    button, .cat-pill, .pay-btn, .btn-primary, .btn-secondary, .btn-danger, .btn-pay-settle, .btn-lock-header {
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .product-name, .cart-item-title, .kpi-label, .kpi-value, .kpi-sub, .order-item-line {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .product-card, .cart-item, .kpi-card, .modal, .diag-box, .grand-total-box {
+      min-width: 0;
+    }
+    .inline-edit, .small-input, .search-input, select {
+      max-width: 100%;
+      min-width: 0;
+    }
+    .grand-total-box .amount {
+      overflow-wrap: anywhere;
+      line-height: 1.2;
+    }
+    body.font-lg .grand-total-box .amount {
+      font-size: 1.32rem;
+    }
+    body.font-lg .kpi-value {
+      font-size: 1.35rem;
+    }
+    body.font-lg .status-pill {
+      max-width: 280px;
+    }
+    body.font-lg .cat-pill, body.font-lg .pay-btn, body.font-lg .btn-secondary {
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    .row-between > span, .row-between > strong {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    td, th {
+      overflow-wrap: anywhere;
+    }
+
+    .font-switcher {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .font-switcher button {
+      background: transparent;
+      color: rgba(255, 255, 255, 0.85);
+      border: none;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .font-switcher button.active {
+      background: var(--surface);
+      color: var(--primary);
+    }
+
     /* Header */
     header {
       background: var(--primary);
@@ -919,6 +1000,11 @@
         <span class="status-dot" id="statusDot"></span>
         <span class="status-text" id="statusText">正在檢查雲端連線 (5秒逾時保護)...</span>
       </div>
+      <div class="font-switcher" id="fontSizeSwitcher" title="調整系統字體大小">
+        <button type="button" data-size="sm">小</button>
+        <button type="button" data-size="md" class="active">中</button>
+        <button type="button" data-size="lg">大</button>
+      </div>
       <button type="button" class="btn-lock-header" id="lockPosBtn" title="鎖定畫面 / 登出">🔒 鎖定</button>
     </div>
   </header>
@@ -931,6 +1017,9 @@
           <div class="toolbar">
             <div class="cat-pills" id="catPills"></div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" id="openPosUnpaidBtn" style="border-color:#fcd34d;background:#fef3c7;color:#b45309;font-weight:700;" title="查看並呼叫未付款訂單進行結算">
+                ⏳ 未付訂單 <span id="posUnpaidCountBadge" style="background:#b45309;color:#fff;padding:1px 7px;border-radius:999px;font-size:0.75rem;margin-left:3px;">0</span>
+              </button>
               <button type="button" class="btn-secondary btn-sort-toggle" id="toggleSortModeBtn" title="開啟後可拖曳或點擊前後移動商品順序">↕️ 調整順序</button>
               <input type="text" class="search-input" id="searchInput" placeholder="搜尋商品名稱..." />
             </div>
@@ -987,48 +1076,12 @@
               <input type="number" class="small-input" id="manualAllowanceInput" min="0" value="0" />
             </div>
 
-            <div>
-              <div style="font-size:0.85rem;margin-bottom:6px;font-weight:700;">付款方式</div>
-              <div class="pay-methods" id="payMethods">
-                <button class="pay-btn active" data-pay="現金">💵 現金</button>
-                <button class="pay-btn" data-pay="7-11銷售">🏪 7-11 銷售</button>
-                <button class="pay-btn" data-pay="銀行轉帳">🏦 銀行轉帳</button>
-                <button class="pay-btn" data-pay="LINE Pay">💚 LINE Pay</button>
-                <button class="pay-btn" data-pay="未付訂單" style="grid-column: 1 / -1; border-style: dashed; color: #b45309;">⏳ 未付訂單（先記帳 / 待收款）</button>
-              </div>
-            </div>
-
-            <div class="cash-box" id="cashBox">
-              <div class="row-between">
-                <span>實收現金 ($)</span>
-                <input type="number" class="small-input" id="cashReceivedInput" min="0" value="0" style="width:110px;font-weight:700;" />
-              </div>
-              <div class="cash-quick-btns">
-                <button type="button" data-add="10">+10</button>
-                <button type="button" data-add="50">+50</button>
-                <button type="button" data-add="100">+100</button>
-                <button type="button" data-add="500">+500</button>
-                <button type="button" data-add="1000">+1000</button>
-                <button type="button" id="cashExactBtn" style="background:var(--surface-alt);">剛好</button>
-                <button type="button" id="cashResetBtn" style="color:var(--danger);">歸零</button>
-              </div>
-              <div class="row-between" style="border-top:1px dashed var(--border);padding-top:6px;">
-                <span>找零金額</span>
-                <strong id="cashChangeText" style="color:var(--success);font-size:1.05rem;">$0</strong>
-              </div>
-            </div>
-
-            <div class="row-between">
-              <span>備註 / 單號</span>
-              <input type="text" id="orderNoteInput" placeholder="選填（如賣貨便單號）" style="padding:6px 9px;border:1px solid var(--border);border-radius:6px;width:205px;font-size:0.84rem;background:#fff;" />
-            </div>
-
             <div class="grand-total-box">
               <span style="font-weight:700;">應收總金額</span>
               <span class="amount" id="grandTotalText">$0</span>
             </div>
 
-            <button class="btn-primary" id="checkoutBtn">確認結帳</button>
+            <button class="btn-primary" id="checkoutBtn">結帳（選擇付款方式）</button>
           </div>
         </div>
       </div>
@@ -1115,7 +1168,11 @@
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
             <strong>報表區間：</strong>
+            <button type="button" class="btn-secondary" id="prevDayBtn" style="padding:5px 10px;font-size:0.82rem;">◀ 前一日</button>
+            <span id="reportDayLabel" style="font-size:0.86rem;font-weight:700;color:var(--primary);min-width:105px;text-align:center;">全部歷史</span>
+            <button type="button" class="btn-secondary" id="nextDayBtn" style="padding:5px 10px;font-size:0.82rem;">後一日 ▶</button>
             <select id="reportRangeSelect" class="inline-edit">
+              <option value="day">單日檢視</option>
               <option value="today">今日營業</option>
               <option value="7days">近 7 日</option>
               <option value="month">本月累計</option>
@@ -1237,6 +1294,65 @@
     }
   }
 }</pre>
+    </div>
+  </div>
+
+  <!-- CHECKOUT PAYMENT SELECTION MODAL -->
+  <div class="modal-backdrop" id="checkoutPayModal">
+    <div class="modal" style="max-width:440px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>💳 選擇付款方式並送出</h3>
+        <button class="btn-secondary" id="closeCheckoutPayModalBtn">取消</button>
+      </div>
+      <div class="grand-total-box" style="margin:12px 0;">
+        <span style="font-weight:700;">應收總金額</span>
+        <span class="amount" id="modalGrandTotalText">$0</span>
+      </div>
+      <div>
+        <div style="font-size:0.85rem;margin-bottom:6px;font-weight:700;">付款方式</div>
+        <div class="pay-methods" id="payMethods">
+          <button type="button" class="pay-btn active" data-pay="現金">💵 現金</button>
+          <button type="button" class="pay-btn" data-pay="7-11銷售">🏪 7-11 銷售</button>
+          <button type="button" class="pay-btn" data-pay="銀行轉帳">🏦 銀行轉帳</button>
+          <button type="button" class="pay-btn" data-pay="LINE Pay">💚 LINE Pay</button>
+          <button type="button" class="pay-btn" data-pay="未付訂單" style="grid-column: 1 / -1; border-style: dashed; color: #b45309;">⏳ 未付訂單（先記帳 / 待收款）</button>
+        </div>
+      </div>
+      <div class="cash-box" id="cashBox" style="margin-top:12px;">
+        <div class="row-between">
+          <span>實收現金 ($)</span>
+          <input type="number" class="small-input" id="cashReceivedInput" min="0" value="0" style="width:110px;font-weight:700;" />
+        </div>
+        <div class="cash-quick-btns">
+          <button type="button" data-add="10">+10</button>
+          <button type="button" data-add="50">+50</button>
+          <button type="button" data-add="100">+100</button>
+          <button type="button" data-add="500">+500</button>
+          <button type="button" data-add="1000">+1000</button>
+          <button type="button" id="cashExactBtn" style="background:var(--surface-alt);">剛好</button>
+          <button type="button" id="cashResetBtn" style="color:var(--danger);">歸零</button>
+        </div>
+        <div class="row-between" style="border-top:1px dashed var(--border);padding-top:6px;">
+          <span>找零金額</span>
+          <strong id="cashChangeText" style="color:var(--success);font-size:1.05rem;">$0</strong>
+        </div>
+      </div>
+      <div class="row-between" style="margin-top:12px;">
+        <span>備註 / 單號</span>
+        <input type="text" id="orderNoteInput" placeholder="選填（如賣貨便單號）" style="padding:6px 9px;border:1px solid var(--border);border-radius:6px;width:230px;font-size:0.84rem;background:#fff;" />
+      </div>
+      <button type="button" class="btn-primary" id="submitOrderBtn" style="margin-top:16px;">✅ 送出訂單</button>
+    </div>
+  </div>
+
+  <!-- POS UNPAID ORDERS QUICK RECALL MODAL -->
+  <div class="modal-backdrop" id="posUnpaidModal">
+    <div class="modal" style="max-width:640px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3>⏳ 未付款訂單列表（前台呼叫結算）</h3>
+        <button class="btn-secondary" id="closePosUnpaidModalBtn">關閉</button>
+      </div>
+      <div id="posUnpaidListArea" style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;"></div>
     </div>
   </div>
 
@@ -1977,6 +2093,8 @@
       }
       document.getElementById("subtotalText").textContent = `$${subtotal}`;
       document.getElementById("grandTotalText").textContent = `$${grandTotal}`;
+      const mTotal = document.getElementById("modalGrandTotalText");
+      if (mTotal) mTotal.textContent = `$${grandTotal}`;
 
       const noStackNotice = document.getElementById("noStackNotice");
       noStackNotice.style.display = hasPreDiscountedItems && state.orderDiscountRate < 1 ? "block" : "none";
@@ -2053,7 +2171,20 @@
       renderCart();
     };
 
-    document.getElementById("checkoutBtn").onclick = async () => {
+    document.getElementById("checkoutBtn").onclick = () => {
+      if (!state.cart.length) {
+        alert("購物車目前是空的，請先選擇商品！");
+        return;
+      }
+      renderCart();
+      document.getElementById("checkoutPayModal").classList.add("open");
+    };
+
+    document.getElementById("closeCheckoutPayModalBtn").onclick = () => {
+      document.getElementById("checkoutPayModal").classList.remove("open");
+    };
+
+    document.getElementById("submitOrderBtn").onclick = async () => {
       if (!state.cart.length) {
         alert("購物車目前是空的，請先選擇商品！");
         return;
@@ -2105,6 +2236,7 @@
       document.getElementById("cashReceivedInput").value = 0;
       document.getElementById("orderNoteInput").value = "";
       document.querySelectorAll("#orderDiscountBtns button").forEach((b) => b.classList.toggle("active", b.dataset.rate === "1"));
+      document.getElementById("checkoutPayModal").classList.remove("open");
 
       renderAll();
       if (isUnpaid) {
@@ -2112,6 +2244,63 @@
       } else {
         alert(`✅ 結帳完成！\n單號：${order.id}\n付款方式：${order.paymentMethod}\n應收金額：$${order.total}${order.paymentMethod === "現金" ? `\n找零：$${order.cashChange}` : ""}`);
       }
+    };
+
+    // ==========================================
+    // 4.5 前台呼叫未付款訂單進行結算
+    // ==========================================
+    function updatePosUnpaidBadge() {
+      const badge = document.getElementById("posUnpaidCountBadge");
+      if (!badge) return;
+      const count = state.orders.filter((o) => !o.voided && isOrderUnpaid(o)).length;
+      badge.textContent = count;
+    }
+
+    function renderPosUnpaidModal() {
+      const area = document.getElementById("posUnpaidListArea");
+      if (!area) return;
+      const unpaidList = state.orders.filter((o) => !o.voided && isOrderUnpaid(o));
+      if (!unpaidList.length) {
+        area.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:32px 0;font-size:0.9rem;">目前沒有待收款的未付訂單 🎉</div>`;
+        return;
+      }
+      area.innerHTML = unpaidList
+        .map((o) => {
+          const itemsSummary = (o.items || [])
+            .map((it) => `${it.name} x${it.qty}${it.mode === "gift" ? "(贈)" : it.mode === "discount" ? "(折)" : ""}`)
+            .join("、");
+          return `
+            <div style="border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div style="flex:1;min-width:220px;">
+                <div style="font-weight:700;font-size:0.92rem;color:var(--primary);">
+                  ${o.id} <span style="font-weight:400;font-size:0.8rem;color:var(--text-muted);margin-left:6px;">${o.dateStr}</span>
+                </div>
+                <div style="font-size:0.84rem;color:var(--text);margin-top:4px;">${itemsSummary}</div>
+                ${o.note ? `<div style="font-size:0.78rem;color:#b45309;margin-top:3px;">備註：${o.note}</div>` : ""}
+              </div>
+              <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+                <div style="font-size:1.18rem;font-weight:800;color:var(--warning);">$${o.total}</div>
+                <button type="button" class="btn-pay-settle pos-settle-trigger" data-id="${o.id}" style="margin:0;padding:6px 14px;font-size:0.85rem;">💰 呼叫結算</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      area.querySelectorAll(".pos-settle-trigger").forEach((btn) => {
+        btn.onclick = () => {
+          document.getElementById("posUnpaidModal").classList.remove("open");
+          openSettleModal(btn.dataset.id);
+        };
+      });
+    }
+
+    document.getElementById("openPosUnpaidBtn").onclick = () => {
+      renderPosUnpaidModal();
+      document.getElementById("posUnpaidModal").classList.add("open");
+    };
+    document.getElementById("closePosUnpaidModalBtn").onclick = () => {
+      document.getElementById("posUnpaidModal").classList.remove("open");
     };
 
     // ==========================================
@@ -2210,15 +2399,15 @@
           (p) => `
           <tr>
             <td>
-              <select class="inline-edit" style="width:135px;cursor:pointer;" data-id="${p.id}" data-field="category">
+              <select class="inline-edit" style="min-width:125px;width:100%;max-width:165px;cursor:pointer;" data-id="${p.id}" data-field="category">
                 ${renderCategorySelectOptions(p.category)}
               </select>
             </td>
-            <td><input type="text" class="inline-edit" style="width:185px;font-weight:600;" value="${p.name}" data-id="${p.id}" data-field="name" /></td>
-            <td><input type="number" class="inline-edit" style="width:80px;" min="0" value="${p.price}" data-id="${p.id}" data-field="price" /></td>
+            <td><input type="text" class="inline-edit" style="min-width:160px;width:100%;max-width:240px;font-weight:600;" value="${p.name}" data-id="${p.id}" data-field="name" /></td>
+            <td><input type="number" class="inline-edit" style="min-width:74px;width:88px;" min="0" value="${p.price}" data-id="${p.id}" data-field="price" /></td>
             <td>
               <div style="display:flex;gap:4px;align-items:center;">
-                <input type="number" class="inline-edit stock-input" style="width:75px;" min="0" value="${p.stock}" data-id="${p.id}" />
+                <input type="number" class="inline-edit stock-input" style="min-width:70px;width:84px;" min="0" value="${p.stock}" data-id="${p.id}" />
                 <button type="button" class="btn-secondary apply-stock-btn" data-id="${p.id}" style="padding:4px 8px;font-size:0.78rem;">設定</button>
               </div>
             </td>
@@ -2290,13 +2479,61 @@
     // ==========================================
     // 6. 營運、排行與贈送/折讓報表（含訂單明細折扣價顯示）
     // ==========================================
+    let reportFocusDate = new Date();
+    reportFocusDate.setHours(0, 0, 0, 0);
+
+    function formatFocusDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function updateReportDayLabel() {
+      const range = document.getElementById("reportRangeSelect").value;
+      const lbl = document.getElementById("reportDayLabel");
+      if (!lbl) return;
+      if (range === "day") {
+        lbl.textContent = formatFocusDate(reportFocusDate);
+      } else if (range === "today") {
+        lbl.textContent = "今日營業";
+      } else if (range === "7days") {
+        lbl.textContent = "近 7 日";
+      } else if (range === "month") {
+        lbl.textContent = "本月累計";
+      } else if (range === "custom") {
+        lbl.textContent = "自訂區間";
+      } else {
+        lbl.textContent = "全部歷史";
+      }
+    }
+
+    function shiftReportDay(deltaDays) {
+      const sel = document.getElementById("reportRangeSelect");
+      if (sel.value !== "day") {
+        sel.value = "day";
+        document.getElementById("customDateInputs").style.display = "none";
+        reportFocusDate = new Date();
+        reportFocusDate.setHours(0, 0, 0, 0);
+      }
+      reportFocusDate = new Date(reportFocusDate.getFullYear(), reportFocusDate.getMonth(), reportFocusDate.getDate() + deltaDays);
+      updateReportDayLabel();
+      renderReports();
+    }
+
     function getFilteredOrders() {
       const range = document.getElementById("reportRangeSelect").value;
       const now = new Date();
       const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      updateReportDayLabel();
 
       return state.orders.filter((o) => {
         const ts = o.timestamp || 0;
+        if (range === "day") {
+          const dayStart = new Date(reportFocusDate.getFullYear(), reportFocusDate.getMonth(), reportFocusDate.getDate()).getTime();
+          const dayEnd = dayStart + 86400000 - 1;
+          return ts >= dayStart && ts <= dayEnd;
+        }
         if (range === "today") return ts >= startOfToday;
         if (range === "7days") return ts >= startOfToday - 6 * 86400000;
         if (range === "month") return ts >= new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -2624,8 +2861,15 @@
       alert(`✅ 訂單 ${order.id} 已完成收款（${selectedSettlePayMethod} $${order.total}）！`);
     };
 
+    document.getElementById("prevDayBtn").onclick = () => shiftReportDay(-1);
+    document.getElementById("nextDayBtn").onclick = () => shiftReportDay(1);
     document.getElementById("reportRangeSelect").onchange = (e) => {
       document.getElementById("customDateInputs").style.display = e.target.value === "custom" ? "inline-flex" : "none";
+      if (e.target.value === "today") {
+        reportFocusDate = new Date();
+        reportFocusDate.setHours(0, 0, 0, 0);
+      }
+      updateReportDayLabel();
       renderReports();
     };
     document.getElementById("reportPayStatusFilter").onchange = renderReports;
@@ -3048,11 +3292,33 @@
       alert("已重設商品清單！");
     };
 
+    // ==========================================
+    // 7.5 小／中／大三段式字體大小切換
+    // ==========================================
+    const LS_FONT_SIZE_KEY = "wantit_pos_font_size_v1";
+
+    function applyFontSize(size) {
+      const valid = ["sm", "md", "lg"].includes(size) ? size : "md";
+      document.body.classList.remove("font-sm", "font-md", "font-lg");
+      document.body.classList.add(`font-${valid}`);
+      localStorage.setItem(LS_FONT_SIZE_KEY, valid);
+      document.querySelectorAll("#fontSizeSwitcher button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.size === valid);
+      });
+    }
+
+    document.querySelectorAll("#fontSizeSwitcher button").forEach((btn) => {
+      btn.onclick = () => applyFontSize(btn.dataset.size);
+    });
+
+    applyFontSize(localStorage.getItem(LS_FONT_SIZE_KEY) || "md");
+
     function renderAll() {
       renderPosProducts();
       renderCart();
       renderInventoryTable();
       renderReports();
+      updatePosUnpaidBadge();
     }
 
     // 註冊 Service Worker 以支援斷網重整與離線開啟
