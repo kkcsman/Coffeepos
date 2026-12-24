@@ -1348,11 +1348,19 @@
   <!-- POS UNPAID ORDERS QUICK RECALL MODAL -->
   <div class="modal-backdrop" id="posUnpaidModal">
     <div class="modal" style="max-width:640px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3>⏳ 未付款訂單列表（前台呼叫結算）</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+        <h3 style="margin:0;">⏳ 未付款訂單列表（前台呼叫結算）</h3>
         <button class="btn-secondary" id="closePosUnpaidModalBtn">關閉</button>
       </div>
-      <div id="posUnpaidListArea" style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <label for="unpaidFilterDateInput" style="font-size:0.84rem;font-weight:700;">結單日篩選：</label>
+          <input type="date" id="unpaidFilterDateInput" class="inline-edit" />
+          <button type="button" class="btn-secondary" id="clearUnpaidDateFilterBtn" style="padding:4px 9px;font-size:0.78rem;">顯示全部</button>
+        </div>
+        <button type="button" class="btn-pay-settle" id="batchSettleByDateBtn" style="margin:0;padding:6px 12px;font-size:0.82rem;">⚡ 依此結單日批次結算</button>
+      </div>
+      <div id="posUnpaidListArea" style="display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow-y:auto;"></div>
     </div>
   </div>
 
@@ -1364,6 +1372,10 @@
         <button class="btn-secondary" id="closeSettleModalBtn">關閉</button>
       </div>
       <div class="diag-box" id="settleOrderInfo"></div>
+      <div class="row-between" style="margin-bottom:12px;">
+        <label for="settleDateInput" style="font-size:0.86rem;font-weight:700;">結單日（入帳日期）：</label>
+        <input type="date" id="settleDateInput" class="inline-edit" style="width:175px;font-weight:600;" />
+      </div>
       <div style="font-size:0.86rem;font-weight:700;margin-bottom:8px;">請選擇實際收款方式：</div>
       <div class="pay-methods" id="settlePayMethods" style="margin-bottom:14px;">
         <button type="button" class="pay-btn active" data-pay="現金">💵 現金</button>
@@ -1371,7 +1383,7 @@
         <button type="button" class="pay-btn" data-pay="銀行轉帳">🏦 銀行轉帳</button>
         <button type="button" class="pay-btn" data-pay="LINE Pay">💚 LINE Pay</button>
       </div>
-      <button type="button" class="btn-primary" id="confirmSettleBtn">確認已收款並入帳</button>
+      <button type="button" class="btn-primary" id="confirmSettleBtn">確認已收款並依結單日入帳</button>
     </div>
   </div>
 
@@ -2256,12 +2268,23 @@
       badge.textContent = count;
     }
 
+    function getOrderDateKey(o) {
+      const d = o.timestamp ? new Date(o.timestamp) : new Date(String(o.dateStr || "").replace(/-/g, "/"));
+      if (Number.isNaN(d.getTime())) return "";
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
     function renderPosUnpaidModal() {
       const area = document.getElementById("posUnpaidListArea");
       if (!area) return;
-      const unpaidList = state.orders.filter((o) => !o.voided && isOrderUnpaid(o));
+      const filterDate = document.getElementById("unpaidFilterDateInput")?.value || "";
+      const allUnpaid = state.orders.filter((o) => !o.voided && isOrderUnpaid(o));
+      const unpaidList = filterDate
+        ? allUnpaid.filter((o) => getOrderDateKey(o) === filterDate)
+        : allUnpaid;
+
       if (!unpaidList.length) {
-        area.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:32px 0;font-size:0.9rem;">目前沒有待收款的未付訂單 🎉</div>`;
+        area.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:32px 0;font-size:0.9rem;">${filterDate ? `${filterDate} 沒有待收款的未付訂單` : "目前沒有待收款的未付訂單 🎉"}</div>`;
         return;
       }
       area.innerHTML = unpaidList
@@ -2269,11 +2292,13 @@
           const itemsSummary = (o.items || [])
             .map((it) => `${it.name} x${it.qty}${it.mode === "gift" ? "(贈)" : it.mode === "discount" ? "(折)" : ""}`)
             .join("、");
+          const dKey = getOrderDateKey(o);
           return `
             <div style="border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
               <div style="flex:1;min-width:220px;">
                 <div style="font-weight:700;font-size:0.92rem;color:var(--primary);">
                   ${o.id} <span style="font-weight:400;font-size:0.8rem;color:var(--text-muted);margin-left:6px;">${o.dateStr}</span>
+                  ${dKey ? `<span class="badge badge-unpaid" style="margin-left:4px;">結單日 ${dKey}</span>` : ""}
                 </div>
                 <div style="font-size:0.84rem;color:var(--text);margin-top:4px;">${itemsSummary}</div>
                 ${o.note ? `<div style="font-size:0.78rem;color:#b45309;margin-top:3px;">備註：${o.note}</div>` : ""}
@@ -2296,11 +2321,48 @@
     }
 
     document.getElementById("openPosUnpaidBtn").onclick = () => {
+      const filterInp = document.getElementById("unpaidFilterDateInput");
+      if (filterInp && !filterInp.value) {
+        const now = new Date();
+        filterInp.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      }
       renderPosUnpaidModal();
       document.getElementById("posUnpaidModal").classList.add("open");
     };
     document.getElementById("closePosUnpaidModalBtn").onclick = () => {
       document.getElementById("posUnpaidModal").classList.remove("open");
+    };
+    document.getElementById("unpaidFilterDateInput").onchange = renderPosUnpaidModal;
+    document.getElementById("clearUnpaidDateFilterBtn").onclick = () => {
+      document.getElementById("unpaidFilterDateInput").value = "";
+      renderPosUnpaidModal();
+    };
+    document.getElementById("batchSettleByDateBtn").onclick = async () => {
+      const targetDate = document.getElementById("unpaidFilterDateInput").value;
+      if (!targetDate) {
+        alert("請先選擇要批次結算的「結單日」！");
+        return;
+      }
+      const targets = state.orders.filter((o) => !o.voided && isOrderUnpaid(o) && getOrderDateKey(o) === targetDate);
+      if (!targets.length) {
+        alert(`${targetDate} 沒有可批次結算的未付訂單。`);
+        return;
+      }
+      const totalAmt = targets.reduce((s, o) => s + (o.total || 0), 0);
+      if (!confirm(`確定要將 ${targetDate} 的 ${targets.length} 筆未付訂單（合計 $${totalAmt}）依結單日批次標記為「現金已收款」嗎？`)) return;
+
+      const paidStamp = `${targetDate} (批次結單)`;
+      for (const order of targets) {
+        order.paymentStatus = "paid";
+        order.paymentMethod = "現金";
+        order.settledDate = targetDate;
+        order.paidAt = paidStamp;
+        order.note = order.note ? `${order.note} · 結單日 ${targetDate}` : `結單日 ${targetDate}`;
+        await syncOrderToCloud(order, {});
+      }
+      renderAll();
+      renderPosUnpaidModal();
+      alert(`✅ 已完成 ${targetDate} 共 ${targets.length} 筆未付訂單結算（合計 $${totalAmt}）！`);
     };
 
     // ==========================================
@@ -2822,6 +2884,11 @@
       document.querySelectorAll("#settlePayMethods button").forEach((b) => {
         b.classList.toggle("active", b.dataset.pay === "現金");
       });
+      const dKey = getOrderDateKey(order);
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const dateInp = document.getElementById("settleDateInput");
+      if (dateInp) dateInp.value = dKey || todayKey;
       document.getElementById("settleOrderInfo").innerHTML = `
         <div><strong>訂單單號：</strong>${order.id}</div>
         <div><strong>建立時間：</strong>${order.dateStr}</div>
@@ -2849,16 +2916,23 @@
       const order = state.orders.find((o) => o.id === settlingOrderId);
       if (!order) return;
 
+      const settleDate = document.getElementById("settleDateInput")?.value || "";
+      const settledTs = settleDate ? new Date(`${settleDate}T12:00:00`).getTime() : null;
       order.paymentStatus = "paid";
       order.paymentMethod = selectedSettlePayMethod;
+      order.settledDate = settleDate || getOrderDateKey(order);
+      if (settledTs && !Number.isNaN(settledTs)) {
+        order.timestamp = settledTs;
+        order.dateStr = `${settleDate} 12:00:00`;
+      }
       order.paidAt = new Date().toLocaleString("zh-TW", { hour12: false });
-      order.note = order.note ? `${order.note} (已於 ${order.paidAt} 收款)` : `已於 ${order.paidAt} 收款`;
+      order.note = order.note ? `${order.note} (結單日 ${order.settledDate} 收款)` : `結單日 ${order.settledDate} 收款`;
 
       await syncOrderToCloud(order, {});
       document.getElementById("settleModal").classList.remove("open");
       settlingOrderId = null;
       renderAll();
-      alert(`✅ 訂單 ${order.id} 已完成收款（${selectedSettlePayMethod} $${order.total}）！`);
+      alert(`✅ 訂單 ${order.id} 已依結單日 ${order.settledDate} 完成收款（${selectedSettlePayMethod} $${order.total}）！`);
     };
 
     document.getElementById("prevDayBtn").onclick = () => shiftReportDay(-1);
