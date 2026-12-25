@@ -1354,11 +1354,21 @@
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <label for="unpaidFilterDateInput" style="font-size:0.84rem;font-weight:700;">結單日篩選：</label>
+          <label for="unpaidFilterDateInput" style="font-size:0.84rem;font-weight:700;">原單日期篩選：</label>
           <input type="date" id="unpaidFilterDateInput" class="inline-edit" />
           <button type="button" class="btn-secondary" id="clearUnpaidDateFilterBtn" style="padding:4px 9px;font-size:0.78rem;">顯示全部</button>
         </div>
-        <button type="button" class="btn-pay-settle" id="batchSettleByDateBtn" style="margin:0;padding:6px 12px;font-size:0.82rem;">⚡ 依此結單日批次結算</button>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <label for="batchSettleDateInput" style="font-size:0.82rem;font-weight:700;">結帳日：</label>
+          <input type="date" id="batchSettleDateInput" class="inline-edit" style="padding:4px 7px;font-size:0.82rem;" />
+          <select id="batchSettlePaySelect" class="inline-edit" style="padding:4px 7px;font-size:0.82rem;">
+            <option value="現金">現金</option>
+            <option value="7-11銷售">7-11 銷售</option>
+            <option value="銀行轉帳">銀行轉帳</option>
+            <option value="LINE Pay">LINE Pay</option>
+          </select>
+          <button type="button" class="btn-pay-settle" id="batchSettleByDateBtn" style="margin:0;padding:6px 12px;font-size:0.82rem;">⚡ 批次結算</button>
+        </div>
       </div>
       <div id="posUnpaidListArea" style="display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow-y:auto;"></div>
     </div>
@@ -1373,7 +1383,7 @@
       </div>
       <div class="diag-box" id="settleOrderInfo"></div>
       <div class="row-between" style="margin-bottom:12px;">
-        <label for="settleDateInput" style="font-size:0.86rem;font-weight:700;">結單日（入帳日期）：</label>
+        <label for="settleDateInput" style="font-size:0.86rem;font-weight:700;">結帳日期（入帳日）：</label>
         <input type="date" id="settleDateInput" class="inline-edit" style="width:175px;font-weight:600;" />
       </div>
       <div style="font-size:0.86rem;font-weight:700;margin-bottom:8px;">請選擇實際收款方式：</div>
@@ -1383,7 +1393,7 @@
         <button type="button" class="pay-btn" data-pay="銀行轉帳">🏦 銀行轉帳</button>
         <button type="button" class="pay-btn" data-pay="LINE Pay">💚 LINE Pay</button>
       </div>
-      <button type="button" class="btn-primary" id="confirmSettleBtn">確認已收款並依結單日入帳</button>
+      <button type="button" class="btn-primary" id="confirmSettleBtn">確認已收款並依結帳日期入帳</button>
     </div>
   </div>
 
@@ -2322,10 +2332,10 @@
 
     document.getElementById("openPosUnpaidBtn").onclick = () => {
       const filterInp = document.getElementById("unpaidFilterDateInput");
-      if (filterInp && !filterInp.value) {
-        const now = new Date();
-        filterInp.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      }
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const batchDateInp = document.getElementById("batchSettleDateInput");
+      if (batchDateInp && !batchDateInp.value) batchDateInp.value = todayStr;
       renderPosUnpaidModal();
       document.getElementById("posUnpaidModal").classList.add("open");
     };
@@ -2338,31 +2348,43 @@
       renderPosUnpaidModal();
     };
     document.getElementById("batchSettleByDateBtn").onclick = async () => {
-      const targetDate = document.getElementById("unpaidFilterDateInput").value;
-      if (!targetDate) {
-        alert("請先選擇要批次結算的「結單日」！");
+      const filterDate = document.getElementById("unpaidFilterDateInput").value;
+      const settleDate = document.getElementById("batchSettleDateInput").value;
+      const payMethod = document.getElementById("batchSettlePaySelect").value || "現金";
+      if (!settleDate) {
+        alert("請先選擇要入帳的「結帳日」！");
         return;
       }
-      const targets = state.orders.filter((o) => !o.voided && isOrderUnpaid(o) && getOrderDateKey(o) === targetDate);
+      const targets = state.orders.filter((o) => {
+        if (o.voided || !isOrderUnpaid(o)) return false;
+        return filterDate ? getOrderDateKey(o) === filterDate : true;
+      });
       if (!targets.length) {
-        alert(`${targetDate} 沒有可批次結算的未付訂單。`);
+        alert(filterDate ? `${filterDate} 沒有可批次結算的未付訂單。` : "目前沒有可批次結算的未付訂單。");
         return;
       }
       const totalAmt = targets.reduce((s, o) => s + (o.total || 0), 0);
-      if (!confirm(`確定要將 ${targetDate} 的 ${targets.length} 筆未付訂單（合計 $${totalAmt}）依結單日批次標記為「現金已收款」嗎？`)) return;
+      const scopeLabel = filterDate ? `${filterDate} 篩選出的 ` : "";
+      if (!confirm(`確定要將 ${scopeLabel}${targets.length} 筆未付訂單（合計 $${totalAmt}），以結帳日 ${settleDate}、付款方式「${payMethod}」批次結算嗎？`)) return;
 
-      const paidStamp = `${targetDate} (批次結單)`;
+      const settledTs = new Date(`${settleDate}T12:00:00`).getTime();
       for (const order of targets) {
+        const origKey = order.originalOrderDate || getOrderDateKey(order);
+        order.originalOrderDate = origKey;
         order.paymentStatus = "paid";
-        order.paymentMethod = "現金";
-        order.settledDate = targetDate;
-        order.paidAt = paidStamp;
-        order.note = order.note ? `${order.note} · 結單日 ${targetDate}` : `結單日 ${targetDate}`;
+        order.paymentMethod = payMethod;
+        order.settledDate = settleDate;
+        if (!Number.isNaN(settledTs)) {
+          order.timestamp = settledTs;
+          order.dateStr = `${settleDate} 12:00:00`;
+        }
+        order.paidAt = `${settleDate} (批次結帳)`;
+        order.note = order.note ? `${order.note} · 結帳日 ${settleDate}` : `結帳日 ${settleDate}`;
         await syncOrderToCloud(order, {});
       }
       renderAll();
       renderPosUnpaidModal();
-      alert(`✅ 已完成 ${targetDate} 共 ${targets.length} 筆未付訂單結算（合計 $${totalAmt}）！`);
+      alert(`✅ 已完成 ${targets.length} 筆未付訂單結算（結帳日 ${settleDate}、${payMethod}、合計 $${totalAmt}）！`);
     };
 
     // ==========================================
@@ -2918,6 +2940,7 @@
 
       const settleDate = document.getElementById("settleDateInput")?.value || "";
       const settledTs = settleDate ? new Date(`${settleDate}T12:00:00`).getTime() : null;
+      order.originalOrderDate = order.originalOrderDate || getOrderDateKey(order);
       order.paymentStatus = "paid";
       order.paymentMethod = selectedSettlePayMethod;
       order.settledDate = settleDate || getOrderDateKey(order);
